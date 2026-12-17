@@ -36,3 +36,26 @@ PHP built-in local server: `php -S 127.0.0.1:8080 router.php` after configuring 
 - Real card payments require a configured, public HTTPS PayHere merchant and verified server callbacks. Local holds are **not paid or confirmed**. No demo payment can mark a real reservation paid. Admin reception bookings and checkout cash records are separate from card payment.
 - Parking is a selectable extra, not an allocated parking bay; food/spa/gym are extra services rather than individual time-slot reservations. Reception lookup uses a booking reference, not a generated QR.
 - Older legacy data and bookings are not automatically migrated. The SQL schema is for fresh installs only. Older Tamil notes describe the historical package; follow this README for current setup.
+
+
+## Troubleshooting email (WAMP / Windows)
+
+If SMTP reports an SSL handshake timeout, first test TCP connectivity in PowerShell:
+
+```powershell
+Test-NetConnection smtp.gmail.com -Port 587
+Test-NetConnection smtp.gmail.com -Port 465
+```
+
+These checks are for Gmail SMTP and only test TCP reachability, not TLS or authentication. For a Gmail sender with a valid App Password, use SMTP port 587 with `mail_encryption` set to `tls`, or port 465 with `mail_encryption` set to `ssl`. Keep your actual credentials in the private configuration outside the web root. Never disable TLS certificate verification. A different network may help if the connection is blocked.
+
+The application uses a bounded SMTP connection/command timeout and logs a delivery result to `hms_notifications`; a generic password-reset response intentionally does not disclose whether an account exists. If sending fails, inspect the latest notification entry and server error log. A stalled system TLS operation may still last longer than a configured per-operation timeout. Do not increase the PHP execution limit to mask SMTP connectivity problems.
+
+```sql
+SELECT event_name,status,error_detail,created_at
+FROM hms_notifications
+WHERE event_name='password_reset'
+ORDER BY id DESC LIMIT 5;
+```
+
+Web error display is disabled to avoid exposing passwords and reset links in stack traces. Check the private PHP error log instead. If a reset link was exposed, invalidate existing pending reset tokens for the affected account before sending a new one.

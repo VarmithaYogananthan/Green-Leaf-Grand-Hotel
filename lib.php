@@ -151,20 +151,47 @@ function mailReady(): bool {
 }
 function sendEmail(string $recipient,string $subject,string $body,?int $bookingId=null,string $event='message'): bool {
     $ok=false;$reason='';
+    $timeout=max(5,min(20,(int)cfg('mail_timeout',12)));
+    $oldSocketTimeout=ini_get('default_socket_timeout');
     try {
         if (!mailReady()) throw new RuntimeException('SMTP is not configured.');
-        if (!is_file(__DIR__.'/vendor/autoload.php')) throw new RuntimeException('Run composer install first.');
         require_once __DIR__.'/vendor/autoload.php';
+        // Apply finite timeouts to the PHP stream and PHPMailer SMTP commands.
+        // This is important on Windows when an SMTP/TLS handshake stalls.
+        ini_set('default_socket_timeout',(string)$timeout);
         $m=new PHPMailer\PHPMailer\PHPMailer(true);
-        $m->isSMTP();$m->Host=(string)cfg('mail_host');$m->SMTPAuth=(bool)cfg('mail_auth',true);$m->Username=(string)cfg('mail_user');$m->Password=(string)cfg('mail_pass');
+        $m->isSMTP();
+        $m->Host=(string)cfg('mail_host');
+        $m->SMTPAuth=(bool)cfg('mail_auth',true);
+        $m->Username=(string)cfg('mail_user');
+        $m->Password=(string)cfg('mail_pass');
+        $m->Timeout=$timeout;
+        $m->getSMTPInstance()->Timelimit=$timeout;
+        $m->SMTPDebug=0;
         $m->Port=(int)cfg('mail_port',587);
         $mode=(string)cfg('mail_encryption',$m->Port===465?'ssl':'tls');
-        if ($mode==='none') { $m->SMTPSecure=''; $m->SMTPAutoTLS=false; }
-        else { $m->SMTPSecure=$mode==='ssl'?PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_SMTPS:PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_STARTTLS; }
-        $m->CharSet='UTF-8';$m->setFrom((string)cfg('mail_from'),(string)cfg('mail_from_name','Green Leaf Grand'));
-        $m->addAddress($recipient);$m->Subject=$subject;$m->Body=$body;$m->send();$ok=true;
-    }catch(Throwable $e){$reason=$e->getMessage();error_log('Hotel mail failed: '.$reason);}
-    logNotice($bookingId,'email',$event,$recipient,$ok,$reason);return $ok;
+        if ($mode==='none') {
+            if ($m->SMTPAuth) throw new RuntimeException('SMTP authentication requires encryption.');
+            $m->SMTPSecure=''; $m->SMTPAutoTLS=false;
+        } elseif (in_array($mode,['ssl','tls'],true)) {
+            $m->SMTPSecure=$mode==='ssl'?PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_SMTPS:PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_STARTTLS;
+        } else {
+            throw new RuntimeException('Invalid mail encryption; choose ssl or tls.');
+        }
+        // Leave certificate and hostname verification enabled.
+        $m->CharSet='UTF-8';
+        $m->setFrom((string)cfg('mail_from'),(string)cfg('mail_from_name','Green Leaf Grand'));
+        $m->addAddress($recipient);
+        $m->Subject=$subject;$m->Body=$body;
+        $m->send();$ok=true;
+    }catch(Throwable $e){
+        $reason=$e->getMessage();
+        error_log('Hotel mail failed: '.$reason);
+    }finally{
+        if ($oldSocketTimeout!==false) ini_set('default_socket_timeout',(string)$oldSocketTimeout);
+    }
+    logNotice($bookingId,'email',$event,$recipient,$ok,$reason);
+    return $ok;
 }
 function sendSms(string $recipient,string $message,?int $bookingId=null,string $event='booking'): bool {
     $ok=false;$reason='';

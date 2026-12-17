@@ -1,6 +1,12 @@
 <?php
 declare(strict_types=1);
 date_default_timezone_set('UTC');
+// Never show stack arguments (which can contain passwords, OTPs or reset links) in a web response.
+if (PHP_SAPI !== 'cli') {
+    ini_set('display_errors', '0');
+    ini_set('log_errors', '1');
+    ini_set('zend.exception_ignore_args', '1');
+}
 if (PHP_SAPI !== 'cli') {
     ini_set('session.use_strict_mode', '1');
     ini_set('session.use_only_cookies', '1');

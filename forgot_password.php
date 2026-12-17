@@ -118,6 +118,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <= time() - 120
                 ) {
 
+                    // Revoke prior links before issuing a new one, including links whose
+                    // delivery failed before the request finished.
+                    $pdo->prepare('UPDATE hms_password_resets SET used_at=UTC_TIMESTAMP() WHERE user_id=? AND used_at IS NULL')
+                        ->execute([(int)$user['id']]);
+
                     // GENERATE SECURE TOKEN
 
                     $token = bin2hex(
@@ -254,7 +259,7 @@ uiHeader('Forgot password');
 
     <div class="alert success">
 
-        If an account exists for that email,
+        If an account exists for that email and delivery succeeds,
         a reset link will be sent.
 
         Check your inbox and spam folder.

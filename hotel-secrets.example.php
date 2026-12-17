@@ -8,7 +8,7 @@ return [
     'hotel_name' => 'Green Leaf Grand',
     'mail_host' => '', 'mail_port' => 587, 'mail_user' => '', 'mail_pass' => '',
     'mail_from' => '', 'mail_from_name' => 'Green Leaf Grand',
-    'mail_auth' => true, 'mail_encryption' => 'tls',
+    'mail_auth' => true, 'mail_encryption' => 'tls', 'mail_timeout' => 12,
     'payhere_merchant_id' => '', 'payhere_merchant_secret' => '', 'payhere_sandbox' => true,
     'twilio_sid' => '', 'twilio_token' => '', 'twilio_from' => '',
 ];
