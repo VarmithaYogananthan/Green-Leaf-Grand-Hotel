@@ -1,0 +1,38 @@
+# Green Leaf Grand — Hotel Management System
+
+PHP 8.1+ / MariaDB or MySQL hotel reservation project. Includes a room catalog, guest/admin login with email OTP, six-step booking flow, temporary room holds, service selections, booking details, administration, staff shifts and completed-stay reviews.
+
+## Quick start (Docker Desktop)
+
+1. Copy .env.example to .env and generate a random JWT secret of at least 32 characters. Example: `openssl rand -hex 32` (or use the PHP command below).
+2. Run `docker compose up --build -d` in this directory. The fresh database automatically loads **illustrative demo data**.
+3. Open **http://localhost:8080**. Register a customer via Guest Login / Create an Account.
+4. Open **http://localhost:8025** to read the local Mailpit email OTP. No real email is sent; this is a local test inbox.
+5. Create an admin with `docker compose exec hotel php cli/create_admin.php`. Choose your own credentials; use Admin Login and retrieve the OTP from Mailpit.
+6. Browse rooms → Book → Continue to booking → dates → parking → spa → gym → food → summary → 30-minute hold. View the reservation under My Bookings.
+
+Stop using `docker compose down` (database persists). Do not remove the volume unless you intentionally want to erase all local records.
+
+## WAMP / XAMPP
+
+1. Extract project to the Apache web folder (e.g. `C:\wamp64\www\hotel`).
+2. Enable PHP PDO MySQL and cURL; install PHP 8.1+ and Composer. Run `composer install`.
+3. Create a **new empty** database (e.g. hotel_db). Import `database/schema.sql` with phpMyAdmin; optionally import `database/demo.sql` for sample room/service data. Do not import into a live or previously installed hotel database without a verified migration and backup.
+4. Copy `hotel-secrets.example.php` outside Apache's document root as `hotel-secrets.php`. Set actual DB credentials, base URL, mail and JWT secret. Generate a fresh secret: `php -r "echo bin2hex(random_bytes(32)), PHP_EOL;"`.
+5. Configure SMTP (or a local SMTP catcher such as Mailpit: set host to 127.0.0.1, port 1025, mail_from to a test address, mail_auth to false, mail_encryption to none). Keep credentials outside Git. For real mail use authenticated TLS.
+6. Run `php cli/create_admin.php` in the project folder to create your admin. If config discovery differs in your folder layout, set HOTEL_CONFIG_PATH to the absolute private config file.
+7. Open `http://localhost/hotel/`.
+
+PHP built-in local server: `php -S 127.0.0.1:8080 router.php` after configuring the database. Use the included router so project metadata and SQL are not publicly accessible.
+
+## Testing
+
+`php tests/domain_test.php` checks date validation, pricing, JWT and payment disposition. `php tests/db_test.php` checks hold creation, overlap rejection and expiration; run only against a disposable test database with demo data. CI runs PHP lint, both suites and HTTP page smoke checks.
+
+## Important limitations
+
+- Sample room images, names, rates and contact information are illustrative. Verify them before representing a real hotel.
+- Local email uses a test inbox; production needs real SMTP. SMS requires Twilio credentials.
+- Real card payments require a configured, public HTTPS PayHere merchant and verified server callbacks. Local holds are **not paid or confirmed**. No demo payment can mark a real reservation paid. Admin reception bookings and checkout cash records are separate from card payment.
+- Parking is a selectable extra, not an allocated parking bay; food/spa/gym are extra services rather than individual time-slot reservations. Reception lookup uses a booking reference, not a generated QR.
+- Older legacy data and bookings are not automatically migrated. The SQL schema is for fresh installs only. Older Tamil notes describe the historical package; follow this README for current setup.
