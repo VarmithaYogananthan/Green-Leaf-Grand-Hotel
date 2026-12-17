@@ -1,0 +1,1079 @@
+<?php
+
+declare(strict_types=1);
+
+// ==========================================
+// GREEN LEAF GRAND HOTEL
+// CUSTOMER LOGIN WITH EMAIL OTP
+// ==========================================
+
+require __DIR__ . '/config.php';
+
+$roomId = filter_var(
+    $_GET['room_id'] ?? null,
+    FILTER_VALIDATE_INT,
+    ['options' => ['min_range' => 1]]
+) ?: 0;
+
+$selectedRoom = null;
+
+if ($roomId > 0) {
+    $selectedRoom = activeRoom($roomId);
+
+    if (!$selectedRoom) {
+        errorPage(
+            'Room unavailable',
+            'Please choose another room.',
+            404
+        );
+    }
+
+    $_SESSION['booking_return'] =
+        'bookroom.php?id=' . (int) $selectedRoom['id'];
+}
+
+$isRoomBookingLogin = $selectedRoom !== null;
+
+// Room booking must always use the customer portal.
+$adminPortal = !$isRoomBookingLogin
+    && (($_GET['portal'] ?? '') === 'admin');
+
+// 1. REDIRECT ALREADY LOGGED-IN CUSTOMER
+
+if ($existingUser = guest()) {
+    redirect(postLoginDestination($existingUser));
+}
+
+// 2. INITIAL VARIABLES
+
+$error = '';
+$email = '';
+
+
+// 3. HANDLE LOGIN FORM
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+
+    // CSRF protection
+    verifyCsrf();
+
+    $rawEmail = $_POST['email'] ?? '';
+    $rawPassword = $_POST['password'] ?? '';
+
+
+    // Validate submitted data types
+
+    if (
+        !is_string($rawEmail) ||
+        !is_string($rawPassword)
+    ) {
+
+        $error = 'Invalid login request.';
+
+    } else {
+
+        $email = strtolower(trim($rawEmail));
+        $password = $rawPassword;
+
+
+        // ==================================
+        // SESSION LOGIN ATTEMPT LIMIT
+        // ==================================
+
+        $blockUntil = (int)(
+            $_SESSION['login_block_until'] ?? 0
+        );
+
+
+        if ($blockUntil > time()) {
+
+            $error = 'Too many login attempts. Please try again in 15 minutes.';
+
+        } else {
+
+            // Clear expired session lock
+
+            if ($blockUntil > 0) {
+
+                unset($_SESSION['login_block_until']);
+
+                $_SESSION['login_attempts'] = 0;
+
+            }
+
+
+            // ==================================
+            // VALIDATE EMAIL AND PASSWORD INPUT
+            // ==================================
+
+            if (
+                strlen($email) > 190 ||
+                !filter_var(
+                    $email,
+                    FILTER_VALIDATE_EMAIL
+                ) ||
+                $password === ''
+            ) {
+
+                $error = 'Invalid email or password.';
+
+            } else {
+
+                try {
+
+                    // ==================================
+                    // FIND CUSTOMER
+                    // ==================================
+
+                    $stmt = $pdo->prepare(
+                        "SELECT
+                            id,
+                            name,
+                            email,
+                            password_hash,
+                            role,
+                            failed_logins,
+                            locked_until
+
+                         FROM hms_users
+
+                         WHERE email = ?
+
+                         LIMIT 1"
+                    );
+
+                    $stmt->execute([$email]);
+
+                    $user = $stmt->fetch();
+
+
+                    // ==================================
+                    // CHECK DATABASE ACCOUNT LOCK
+                    // ==================================
+
+                    $accountLocked = false;
+
+                    if ($user) {
+
+                        $lockStmt = $pdo->prepare(
+                            "SELECT
+                                CASE
+                                    WHEN locked_until >
+                                         UTC_TIMESTAMP()
+                                    THEN 1
+                                    ELSE 0
+                                END
+                             FROM hms_users
+                             WHERE id = ?"
+                        );
+
+                        $lockStmt->execute([
+                            (int)$user['id']
+                        ]);
+
+                        $accountLocked =
+                            (bool)$lockStmt->fetchColumn();
+
+                    }
+
+
+                    if ($accountLocked) {
+
+                        $error = 'Too many login attempts. Please try again later.';
+
+                    }
+
+
+                    // ==================================
+                    // VERIFY PASSWORD
+                    // ==================================
+
+                    elseif (
+                        !$user ||
+                        ($adminPortal && $user['role'] !== 'admin') ||
+                        (!$adminPortal && $user['role'] !== 'customer') ||
+                        !password_verify(
+                            $password,
+                            (string)$user['password_hash']
+                        )
+                    ) {
+
+                        // Update session failed attempts
+
+                        $attempts = (int)(
+                            $_SESSION['login_attempts'] ?? 0
+                        ) + 1;
+
+                        $_SESSION['login_attempts'] =
+                            $attempts;
+
+
+                        if ($attempts >= 5) {
+
+                            $_SESSION['login_block_until'] =
+                                time() + 900;
+
+                        }
+
+
+                        // Update database failed attempts
+
+                        if ($user) {
+
+                            $pdo->prepare(
+                                "UPDATE hms_users
+
+                                 SET
+                                    failed_logins =
+                                        LEAST(
+                                            failed_logins + 1,
+                                            5
+                                        ),
+
+                                    locked_until =
+                                        CASE
+                                            WHEN failed_logins + 1 >= 5
+                                            THEN DATE_ADD(
+                                                UTC_TIMESTAMP(),
+                                                INTERVAL 15 MINUTE
+                                            )
+                                            ELSE locked_until
+                                        END
+
+                                 WHERE id = ?"
+                            )->execute([
+                                (int)$user['id']
+                            ]);
+
+                        }
+
+
+                        $error = 'Invalid email or password.';
+
+                    }
+
+
+                    // ==================================
+                    // PASSWORD CORRECT
+                    // ==================================
+
+                    else {
+
+                        // Verify email configuration
+
+                        $mailReady = mailReady();
+
+                        if (!$mailReady) {
+
+                            $error =
+                                'Email OTP is not configured. Contact the hotel administrator.';
+
+                        } else {
+
+                            $userId = (int)$user['id'];
+
+                            // Clear stale OTP session
+
+                            unset(
+                                $_SESSION['otp_user_id']
+                            );
+
+
+                            // ==================================
+                            // BEGIN OTP TRANSACTION
+                            // ==================================
+
+                            $pdo->beginTransaction();
+
+
+                            // Lock customer row
+
+                            $stmt = $pdo->prepare(
+                                "SELECT id
+
+                                 FROM hms_users
+
+                                 WHERE id = ?
+
+                                 FOR UPDATE"
+                            );
+
+                            $stmt->execute([$userId]);
+
+
+                            if (!$stmt->fetchColumn()) {
+
+                                throw new RuntimeException(
+                                    'Customer account unavailable.'
+                                );
+
+                            }
+
+
+                            // ==================================
+                            // OTP COOLDOWN CHECK
+                            // ==================================
+
+                            $stmt = $pdo->prepare(
+                                "SELECT id
+
+                                 FROM hms_otps
+
+                                 WHERE user_id = ?
+
+                                 AND created_at >
+                                     DATE_SUB(
+                                         UTC_TIMESTAMP(),
+                                         INTERVAL 60 SECOND
+                                     )
+
+                                 LIMIT 1"
+                            );
+
+                            $stmt->execute([$userId]);
+
+
+                            if ($stmt->fetchColumn()) {
+
+                                $pdo->rollBack();
+
+                                $error =
+                                    'Please wait 60 seconds before requesting another OTP.';
+
+                            } else {
+
+                                // ==================================
+                                // INVALIDATE OLD OTPs
+                                // ==================================
+
+                                $pdo->prepare(
+                                    "UPDATE hms_otps
+
+                                     SET used_at =
+                                         UTC_TIMESTAMP()
+
+                                     WHERE user_id = ?
+
+                                     AND used_at IS NULL"
+                                )->execute([$userId]);
+
+
+                                // ==================================
+                                // GENERATE 6-DIGIT OTP
+                                // ==================================
+
+                                $otp = (string)random_int(
+                                    100000,
+                                    999999
+                                );
+
+
+                                // Hash OTP before storing
+
+                                $otpHash = password_hash(
+                                    $otp,
+                                    PASSWORD_DEFAULT
+                                );
+
+
+                                // ==================================
+                                // STORE OTP IN DATABASE
+                                // ==================================
+
+                                $stmt = $pdo->prepare(
+                                    "INSERT INTO hms_otps
+                                    (
+                                        user_id,
+                                        code_hash,
+                                        attempts,
+                                        expires_at,
+                                        created_at
+                                    )
+
+                                    VALUES
+                                    (
+                                        ?,
+                                        ?,
+                                        0,
+                                        DATE_ADD(
+                                            UTC_TIMESTAMP(),
+                                            INTERVAL 10 MINUTE
+                                        ),
+                                        UTC_TIMESTAMP()
+                                    )"
+                                );
+
+
+                                $stmt->execute([
+                                    $userId,
+                                    $otpHash
+                                ]);
+
+
+                                $otpId = (int)
+                                    $pdo->lastInsertId();
+
+
+                                $pdo->commit();
+
+
+                                // ==================================
+                                // SEND OTP EMAIL
+                                // ==================================
+
+                                $subject =
+                                    'Green Leaf Grand - Login OTP';
+
+
+                                $message =
+                                    "Welcome to Green Leaf Grand Hotel.\n\n" .
+
+                                    "Your login verification code is:\n\n" .
+
+                                    $otp . "\n\n" .
+
+                                    "This code expires in 10 minutes.\n\n" .
+
+                                    "Do not share this code with anyone.\n\n" .
+
+                                    "If you did not request this login, ignore this email.";
+
+
+                                $sent = sendEmail(
+                                    (string)$user['email'],
+                                    $subject,
+                                    $message,
+                                    null,
+                                    'otp'
+                                );
+
+
+                                // ==================================
+                                // EMAIL SENT SUCCESSFULLY
+                                // ==================================
+
+                                if ($sent) {
+
+                                    // Regenerate session ID
+
+                                    session_regenerate_id(true);
+
+
+                                    // Store pending OTP user
+
+                                    $_SESSION['otp_user_id'] =
+                                        $userId;
+
+                                    $_SESSION['otp_portal'] = $adminPortal ? 'admin' : 'customer';
+
+
+                                    // Clear session attempts
+
+                                    $_SESSION['login_attempts'] =
+                                        0;
+
+
+                                    unset(
+                                        $_SESSION['login_block_until']
+                                    );
+
+
+                                    // Reset password failure count
+
+                                    $pdo->prepare(
+                                        "UPDATE hms_users
+
+                                         SET
+                                            failed_logins = 0,
+                                            locked_until = NULL
+
+                                         WHERE id = ?"
+                                    )->execute([$userId]);
+
+
+                                    // Redirect to OTP page
+
+                                    redirect('verify_otp.php');
+
+                                    exit;
+
+                                }
+
+
+                                // ==================================
+                                // EMAIL SENDING FAILED
+                                // ==================================
+
+                                $pdo->prepare(
+                                    "UPDATE hms_otps
+
+                                     SET used_at =
+                                         UTC_TIMESTAMP()
+
+                                     WHERE id = ?"
+                                )->execute([$otpId]);
+
+
+                                $error =
+                                    'Unable to send OTP email. Please try again later.';
+
+                            }
+
+                        }
+
+                    }
+
+                } catch (Throwable $e) {
+
+                    // Roll back unfinished transaction
+
+                    if ($pdo->inTransaction()) {
+
+                        $pdo->rollBack();
+
+                    }
+
+
+                    error_log(
+                        'Hotel login failed: ' .
+                        $e->getMessage()
+                    );
+
+
+                    $error =
+                        'Login is temporarily unavailable. Please try again later.';
+
+                }
+
+            }
+
+        }
+
+    }
+
+}
+
+
+// ==========================================
+// LOGIN PAGE HEADER
+// ==========================================
+
+uiHeader($adminPortal ? 'Administrator Login' : 'Guest Login');
+
+?>
+
+
+<style>
+.login-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    width: min(1120px, 100%);
+    margin: 0 auto 28px;
+    background: #fff;
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow: 0 10px 35px #00000012;
+}
+
+.login-photo {
+    position: relative;
+    min-height: 570px;
+    overflow: hidden;
+    background: #eee3d6;
+}
+
+.login-photo>img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    position: absolute;
+    inset: 0;
+    object-fit: cover;
+}
+
+.login-photo-caption {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    padding: 28px;
+    color: #fff;
+    background: linear-gradient(transparent, #210b0be8);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.login-photo-caption strong {
+    font-size: clamp(22px, 3vw, 35px);
+}
+
+.login-selected-room {
+    background: #fbf4e9;
+    border: 1px solid #eadcc9;
+    border-radius: 12px;
+    padding: 12px;
+    margin: 14px 0;
+    display: grid;
+    gap: 5px;
+}
+
+.login-selected-room strong {
+    color: #440101;
+}
+
+.login-selected-room small {
+    color: #6b625b;
+}
+
+@media(max-width:700px) {
+    .login-split {
+        grid-template-columns: 1fr
+    }
+
+    .login-photo {
+        min-height: 260px
+    }
+
+    .login-photo-caption {
+        padding: 18px
+    }
+}
+
+
+.login-container {
+
+    max-width: none;
+
+    margin: 0;
+
+    padding: 30px;
+
+    background: white;
+
+    border-radius: 0;
+
+    box-shadow: none;
+
+}
+
+
+.login-container h1 {
+
+    color: #440101;
+
+    text-align: center;
+
+    margin-bottom: 10px;
+
+}
+
+
+.login-container .subtitle {
+
+    text-align: center;
+
+    color: #777;
+
+    margin-bottom: 25px;
+
+}
+
+
+.login-container label {
+
+    display: block;
+
+    margin-bottom: 7px;
+
+    margin-top: 18px;
+
+    font-weight: 600;
+
+    color: #333;
+
+}
+
+
+.login-container input {
+
+    width: 100%;
+
+    padding: 12px 14px;
+
+    border: 1px solid #ddd;
+
+    border-radius: 9px;
+
+    font-size: 15px;
+
+    box-sizing: border-box;
+
+}
+
+
+.login-container input:focus {
+
+    outline: none;
+
+    border-color: #8b0000;
+
+    box-shadow: 0 0 0 3px rgba(139, 0, 0, 0.08);
+
+}
+
+
+.password-wrapper {
+
+    position: relative;
+
+}
+
+
+.password-wrapper input {
+
+    padding-right: 78px;
+
+}
+
+
+.toggle-password {
+
+    position: absolute;
+
+    right: 8px;
+
+    top: 50%;
+
+    transform: translateY(-50%);
+
+    border: none;
+
+    background: #f4eeee;
+
+    color: #440101;
+
+    padding: 7px 10px;
+
+    border-radius: 6px;
+
+    cursor: pointer;
+
+    font-size: 13px;
+
+}
+
+
+.login-links {
+
+    display: flex;
+
+    justify-content: space-between;
+
+    gap: 12px;
+
+    flex-wrap: wrap;
+
+    margin-top: 18px;
+
+    font-size: 14px;
+
+}
+
+
+.login-links a {
+
+    color: #8b0000;
+
+    text-decoration: none;
+
+    font-weight: 500;
+
+}
+
+
+.login-links a:hover {
+
+    text-decoration: underline;
+
+}
+
+
+.login-button {
+
+    display: block;
+
+    width: 100%;
+
+    margin-top: 25px;
+
+    background: linear-gradient(135deg,
+            #440101,
+            #8b0000);
+
+    color: white;
+
+    border: none;
+
+    border-radius: 10px;
+
+    padding: 14px;
+
+    font-size: 16px;
+
+    font-weight: 600;
+
+    cursor: pointer;
+
+}
+
+
+.login-button:hover {
+
+    background: #650000;
+
+}
+
+
+.login-note {
+
+    margin-top: 20px;
+
+    text-align: center;
+
+    color: #777;
+
+    font-size: 13px;
+
+}
+
+
+@media (max-width: 576px) {
+
+    .login-container {
+
+        margin: 18px;
+
+        padding: 22px;
+
+    }
+
+}
+</style>
+
+
+<div class="login-split">
+    <aside class="login-photo" aria-label="Selected room photo">
+        <img src="<?=h($selectedRoom ? roomImage($selectedRoom) : 'image/guest-room.jpg')?>"
+            alt="<?=h($selectedRoom ? $selectedRoom['room_type'].' bedroom' : 'Sample bedroom image')?>"
+            loading="eager">
+        <div class="login-photo-caption">
+            <strong><?=h($selectedRoom ? $selectedRoom['room_type'].' - '.$selectedRoom['room_number'] : 'Green Leaf Grand')?></strong>
+            <span><?=h($selectedRoom ? 'First Floor · Room '.$selectedRoom['room_number'] : 'Your comfortable stay begins here.')?></span>
+        </div>
+    </aside>
+    <section class="login-container">
+        <?php if (!$adminPortal && $selectedRoom): ?>
+        <div class="login-selected-room" aria-label="Your selected room">
+            <span class="tag">Your selected room</span>
+            <strong><?=h($selectedRoom['room_type'])?> - <?=h($selectedRoom['room_number'])?></strong>
+            <span>First Floor · <?=money($selectedRoom['price_per_night'])?> / night</span>
+            <small>After email OTP, continue booking this exact room.</small>
+        </div>
+        <?php endif; ?>
+
+
+        <h1><?= $adminPortal ? 'Administrator Login' : 'Welcome Back' ?></h1>
+
+
+        <p class="subtitle">
+
+            <?= $adminPortal ? 'Authorized administrators only. Email OTP required.' : 'Sign in to Green Leaf Grand Hotel' ?>
+
+        </p>
+
+
+        <!-- ERROR MESSAGE -->
+
+        <?php if ($error !== ''): ?>
+
+        <div class="alert error" role="alert">
+
+            <?= h($error) ?>
+
+        </div>
+
+        <?php endif; ?>
+
+
+        <!-- SUCCESS MESSAGE -->
+
+        <?php if (isset($_GET['registered'])): ?>
+
+        <div class="alert success">
+
+            Account created successfully.
+            Please log in.
+
+        </div>
+
+        <?php endif; ?>
+
+
+        <!-- LOGIN FORM -->
+
+        <form method="POST"
+            action="<?= $adminPortal ? 'login.php?portal=admin' : ($selectedRoom ? 'login.php?room_id='.(int)$selectedRoom['id'] : 'login.php') ?>"
+            id="loginForm">
+
+            <?= csrfInput() ?>
+
+
+            <!-- EMAIL ADDRESS -->
+
+            <label for="email">
+
+                Email Address
+
+            </label>
+
+
+            <input type="email" name="email" id="email" placeholder="Enter your email" value="<?= h($email) ?>"
+                autocomplete="email" maxlength="190" required>
+
+
+            <!-- PASSWORD -->
+
+            <label for="password">
+
+                Password
+
+            </label>
+
+
+            <div class="password-wrapper">
+
+
+                <input type="password" name="password" id="password" placeholder="Enter your password"
+                    autocomplete="current-password" required>
+
+
+                <button type="button" id="togglePassword" class="toggle-password" aria-controls="password"
+                    aria-label="Show password">
+
+                    Show
+
+                </button>
+
+
+            </div>
+
+
+            <!-- FORGOT PASSWORD AND SIGNUP -->
+
+            <div class="login-links">
+
+
+                <a href="forgot_password.php">
+
+                    Forgot Password?
+
+                </a>
+
+
+                <?php if (!$adminPortal): ?>
+                <a href="signup.php">Create an Account</a>
+                <?php else: ?>
+                <a href="login.php">Guest Login</a>
+                <?php endif; ?>
+
+
+            </div>
+
+
+            <!-- LOGIN BUTTON -->
+
+            <button type="submit" class="login-button">
+
+                Send Email OTP
+
+            </button>
+
+
+        </form>
+
+
+        <p class="login-note">
+
+            After entering your password,
+            a 6-digit verification code
+            will be sent to your email.
+
+        </p>
+
+
+    </section>
+</div>
+
+<script>
+(() => {
+
+    'use strict';
+
+
+    // GET PASSWORD INPUT
+
+    const passwordInput =
+        document.getElementById('password');
+
+
+    // GET SHOW/HIDE BUTTON
+
+    const toggleButton =
+        document.getElementById('togglePassword');
+
+
+    // SHOW / HIDE PASSWORD
+
+    toggleButton.addEventListener(
+        'click',
+        function() {
+
+
+            const isHidden =
+                passwordInput.type === 'password';
+
+
+            passwordInput.type =
+                isHidden ? 'text' : 'password';
+
+
+            toggleButton.textContent =
+                isHidden ? 'Hide' : 'Show';
+
+
+            toggleButton.setAttribute(
+                'aria-label',
+                isHidden ?
+                'Hide password' :
+                'Show password'
+            );
+
+
+        }
+    );
+
+
+})();
+</script>
+
+
+<?php
+
+// ==========================================
+// LOGIN PAGE FOOTER
+// ==========================================
+
+uiFooter();
+
+?>

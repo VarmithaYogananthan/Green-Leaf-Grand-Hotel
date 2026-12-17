@@ -1,0 +1,393 @@
+<?php
+
+// SECURITY HEADERS
+
+header('Referrer-Policy: no-referrer');
+
+header('Cache-Control: no-store, private');
+
+
+require __DIR__ . '/config.php';
+
+
+$error = '';
+
+$complete = false;
+
+
+// GET RESET TOKEN
+
+$token = (string)(
+    $_POST['token']
+    ?? $_GET['token']
+    ?? ''
+);
+
+
+$tokenValid = (bool)preg_match(
+    '/\A[a-f0-9]{64}\z/D',
+    $token
+);
+
+
+// HANDLE PASSWORD RESET
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+
+    verifyCsrf();
+
+
+    $password = (string)(
+        $_POST['password'] ?? ''
+    );
+
+    $confirm = (string)(
+        $_POST['confirm_password'] ?? ''
+    );
+
+
+    // TOKEN VALIDATION
+
+    if (!$tokenValid) {
+
+        $error = 'Invalid or expired reset link. Request a new one.';
+
+    }
+
+
+    // PASSWORD VALIDATION
+
+    elseif (
+        strlen($password) < 8 ||
+        strlen($password) > 72 ||
+
+        !preg_match('/[A-Z]/', $password) ||
+
+        !preg_match('/[a-z]/', $password) ||
+
+        !preg_match('/[0-9]/', $password) ||
+
+        !preg_match(
+            '/[^A-Za-z0-9\s]/',
+            $password
+        ) ||
+
+        !preg_match(
+            '/\A[\x21-\x7E]+\z/D',
+            $password
+        )
+    ) {
+
+        $error = 'Use 8-72 characters with uppercase, lowercase, a number and a symbol. No spaces.';
+
+    }
+
+
+    // CONFIRM PASSWORD
+
+    elseif (
+        !hash_equals(
+            $password,
+            $confirm
+        )
+    ) {
+
+        $error = 'Passwords do not match.';
+
+    } else {
+
+        try {
+
+            $pdo->beginTransaction();
+
+
+            // LOCK AND VERIFY RESET TOKEN
+
+            $stmt = $pdo->prepare(
+                "SELECT id, user_id
+                 FROM hms_password_resets
+
+                 WHERE token_hash = ?
+
+                 AND used_at IS NULL
+
+                 AND expires_at > UTC_TIMESTAMP()
+
+                 LIMIT 1
+
+                 FOR UPDATE"
+            );
+
+
+            $stmt->execute([
+                hash('sha256', $token)
+            ]);
+
+
+            $reset = $stmt->fetch();
+
+
+            if (!$reset) {
+
+                $pdo->rollBack();
+
+                $error = 'Invalid or expired reset link. Request a new one.';
+
+            } else {
+
+                // HASH NEW PASSWORD
+
+                $hash = password_hash(
+                    $password,
+                    PASSWORD_DEFAULT
+                );
+
+
+                // UPDATE CUSTOMER PASSWORD
+
+                $stmt = $pdo->prepare(
+                    "UPDATE hms_users
+
+                     SET password_hash = ?,
+                         failed_logins = 0,
+                         locked_until = NULL
+
+                     WHERE id = ?"
+                );
+
+
+                $stmt->execute([
+                    $hash,
+                    (int)$reset['user_id']
+                ]);
+
+
+                // INVALIDATE ALL RESET LINKS
+
+                $pdo->prepare(
+                    "UPDATE hms_password_resets
+
+                     SET used_at = UTC_TIMESTAMP()
+
+                     WHERE user_id = ?
+
+                     AND used_at IS NULL"
+                )->execute([
+                    (int)$reset['user_id']
+                ]);
+
+
+                // INVALIDATE OLD LOGIN OTPs
+
+                $pdo->prepare(
+                    "UPDATE hms_otps
+
+                     SET used_at = UTC_TIMESTAMP()
+
+                     WHERE user_id = ?
+
+                     AND used_at IS NULL"
+                )->execute([
+                    (int)$reset['user_id']
+                ]);
+
+
+                $pdo->commit();
+
+
+                $complete = true;
+
+
+                // CLEAR CURRENT SESSION
+
+                $_SESSION = [];
+
+                session_regenerate_id(true);
+
+            }
+
+        } catch (Throwable $e) {
+
+            if ($pdo->inTransaction()) {
+
+                $pdo->rollBack();
+
+            }
+
+            error_log(
+                'Password reset failed: ' .
+                $e->getMessage()
+            );
+
+            $error = 'Unable to reset password right now. Please try again.';
+
+        }
+
+    }
+
+}
+
+
+// VALIDATE TOKEN WHEN PAGE OPENS
+
+if (
+    !$complete &&
+    $tokenValid &&
+    $_SERVER['REQUEST_METHOD'] !== 'POST'
+) {
+
+    $stmt = $pdo->prepare(
+        "SELECT id
+
+         FROM hms_password_resets
+
+         WHERE token_hash = ?
+
+         AND used_at IS NULL
+
+         AND expires_at > UTC_TIMESTAMP()
+
+         LIMIT 1"
+    );
+
+
+    $stmt->execute([
+        hash('sha256', $token)
+    ]);
+
+
+    $tokenValid = (bool)$stmt->fetchColumn();
+
+}
+
+
+// PAGE HEADER
+
+uiHeader('Reset password');
+
+?>
+
+<section class="panel" style="max-width:530px;margin:auto">
+
+    <h1>Reset Password</h1>
+
+
+    <?php if ($complete): ?>
+
+    <div class="alert success">
+
+        Password changed successfully.
+
+        Please login with your new password
+        and verify your email OTP.
+
+    </div>
+
+
+    <p>
+
+        <a class="btn" href="login.php">
+
+            Go to Login
+
+        </a>
+
+    </p>
+
+
+    <?php elseif (!$tokenValid): ?>
+
+
+    <div class="alert error">
+
+        Invalid or expired reset link.
+
+    </div>
+
+
+    <p>
+
+        <a href="forgot_password.php">
+
+            Request Another Link
+
+        </a>
+
+    </p>
+
+
+    <?php else: ?>
+
+
+    <?php if ($error !== ''): ?>
+
+    <div class="alert error">
+
+        <?= h($error) ?>
+
+    </div>
+
+    <?php endif; ?>
+
+
+    <form method="post">
+
+        <?= csrfInput() ?>
+
+
+        <input type="hidden" name="token" value="<?= h($token) ?>">
+
+
+        <!-- NEW PASSWORD -->
+
+        <label for="password">
+
+            New Password
+
+        </label>
+
+
+        <input id="password" name="password" type="password" minlength="8" maxlength="72" autocomplete="new-password"
+            required>
+
+
+        <p class="small">
+
+            8-72 characters.
+
+            Uppercase + Lowercase +
+            Number + Special Symbol.
+
+            No spaces.
+
+        </p>
+
+
+        <!-- CONFIRM PASSWORD -->
+
+        <label for="confirm">
+
+            Confirm New Password
+
+        </label>
+
+
+        <input id="confirm" name="confirm_password" type="password" minlength="8" maxlength="72"
+            autocomplete="new-password" required>
+
+
+        <!-- SUBMIT -->
+
+        <button type="submit" style="margin-top:14px">
+
+            Save New Password
+
+        </button>
+
+    </form>
+
+    <?php endif; ?>
+
+</section>
+
+<?php uiFooter(); ?>

@@ -1,0 +1,51 @@
+<?php
+declare(strict_types=1);
+date_default_timezone_set('UTC');
+if (PHP_SAPI !== 'cli') {
+    ini_set('session.use_strict_mode', '1');
+    ini_set('session.use_only_cookies', '1');
+    session_name('greenleaf_hms');
+    session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off','httponly'=>true,'samesite'=>'Lax']);
+    if (session_status() !== PHP_SESSION_ACTIVE) session_start();
+}
+// Web: one directory above DOCUMENT_ROOT. CLI: set HOTEL_CONFIG_PATH explicitly,
+// or search two possible ancestor locations without ever using public defaults.
+$webRoot = (string)($_SERVER['DOCUMENT_ROOT'] ?? '');
+$webParent = $webRoot !== '' && is_dir($webRoot) ? dirname((string)realpath($webRoot)) : '';
+$cliCandidate = dirname(__DIR__).DIRECTORY_SEPARATOR.'hotel-secrets.php';
+$cliCandidate2 = dirname(dirname(__DIR__)).DIRECTORY_SEPARATOR.'hotel-secrets.php';
+$configFile = getenv('HOTEL_CONFIG_PATH') ?: ($webParent !== '' ? $webParent.DIRECTORY_SEPARATOR.'hotel-secrets.php' : (is_file($cliCandidate2) ? $cliCandidate2 : $cliCandidate));
+if (is_file($configFile)) {
+    $cfg = require $configFile;
+} elseif (getenv('HOTEL_DB_NAME') && getenv('HOTEL_DB_USER')) {
+    // Explicit environment configuration for local Docker or managed hosting.
+    $cfg = [
+        'db_host'=>getenv('HOTEL_DB_HOST') ?: '127.0.0.1',
+        'db_port'=>(int)(getenv('HOTEL_DB_PORT') ?: 3306),
+        'db_name'=>getenv('HOTEL_DB_NAME'), 'db_user'=>getenv('HOTEL_DB_USER'),
+        'db_pass'=>(string)getenv('HOTEL_DB_PASS'), 'jwt_secret'=>(string)getenv('HOTEL_JWT_SECRET'),
+        'base_url'=>getenv('HOTEL_BASE_URL') ?: 'http://localhost:8080',
+        'mail_host'=>(string)getenv('HOTEL_MAIL_HOST'), 'mail_port'=>(int)(getenv('HOTEL_MAIL_PORT') ?: 587),
+        'mail_user'=>(string)getenv('HOTEL_MAIL_USER'), 'mail_pass'=>(string)getenv('HOTEL_MAIL_PASS'),
+        'mail_from'=>(string)getenv('HOTEL_MAIL_FROM'),
+        'mail_auth'=>getenv('HOTEL_MAIL_AUTH') !== 'false',
+        'mail_encryption'=>getenv('HOTEL_MAIL_ENCRYPTION') ?: 'tls',
+    ];
+} else {
+    http_response_code(503);
+    exit('Hotel configuration missing. Follow README setup instructions.');
+}
+if (!is_array($cfg) || empty($cfg['db_name']) || empty($cfg['db_user']) || $cfg['db_user']==='YOUR_DATABASE_USER'
+    || !is_string($cfg['jwt_secret'] ?? null) || strlen($cfg['jwt_secret']) < 32) {
+    http_response_code(503); exit('Configure the hotel database credentials and a random JWT secret first.');
+}
+try {
+    $pdo = new PDO('mysql:host='.$cfg['db_host'].';port='.(int)($cfg['db_port']??3306).';dbname='.$cfg['db_name'].';charset=utf8mb4', $cfg['db_user'], $cfg['db_pass'], [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES=>false]);
+    $pdo->exec("SET time_zone = '+00:00'");
+} catch (Throwable $e) {
+    error_log('Hotel database connection failed: '.$e->getMessage());
+    http_response_code(503); exit('Database currently unavailable.');
+}
+require_once __DIR__.'/domain.php';
+require_once __DIR__.'/jwt.php';
+require_once __DIR__.'/lib.php';

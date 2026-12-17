@@ -1,0 +1,200 @@
+:root {
+    --maroon:  #440101;
+    --maroon2: #8b0000;
+    --gold:    #c9a84c;
+    --cream:   #f4f7f6;
+    --border:  #e0e0e0;
+    --dark:    #333;
+    --gray:    #555;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+    background-color: var(--cream);
+    font-family: 'Poppins', sans-serif;
+}
+
+.page-header {
+    background: linear-gradient(135deg, var(--maroon), var(--maroon2));
+    color: white;
+    padding: 25px 0;
+    margin-bottom: 35px;
+    border-radius: 0 0 20px 20px;
+    box-shadow: 0 4px 20px rgba(68,1,1,0.3);
+}
+
+.page-header h3 {
+    margin-bottom: 4px;
+    font-weight: 700;
+    font-size: 1.4rem;
+}
+
+.page-header p {
+    opacity: 0.75;
+    font-size: 0.85rem;
+    margin: 0;
+}
+
+.form-card {
+    background: white;
+    border-radius: 20px;
+    box-shadow: 0 15px 40px rgba(0,0,0,0.1);
+    padding: 35px;
+    margin-bottom: 50px;
+}
+
+.section-title {
+    font-weight: 700;
+    color: var(--maroon);
+    border-left: 4px solid var(--maroon2);
+    padding-left: 10px;
+    margin-bottom: 20px;
+    font-size: 1rem;
+}
+
+.form-label {
+    font-weight: 600;
+    color: var(--dark);
+    font-size: 0.88rem;
+    margin-bottom: 6px;
+    display: block;
+}
+
+.form-control,
+.form-select {
+    border-radius: 10px;
+    border: 1.5px solid var(--border);
+    padding: 10px 15px;
+    font-size: 0.88rem;
+    font-family: 'Poppins', sans-serif;
+    transition: border-color 0.3s, box-shadow 0.3s;
+    width: 100%;
+}
+
+.form-control:focus,
+.form-select:focus {
+    outline: none;
+    border-color: var(--maroon2);
+    box-shadow: 0 0 0 3px rgba(139,0,0,0.1);
+}
+
+textarea.form-control { resize: vertical; min-height: 90px; }
+
+.price-prefix {
+    background: #f0f0f0;
+    border: 1.5px solid var(--border);
+    border-right: none;
+    border-radius: 10px 0 0 10px;
+    padding: 10px 15px;
+    font-weight: 700;
+    color: var(--gray);
+    font-size: 0.95rem;
+    display: flex;
+    align-items: center;
+}
+
+.price-input {
+    border-radius: 0 10px 10px 0 !important;
+}
+
+.img-preview-box {
+    width: 100%;
+    height: 210px;
+    border: 2px dashed #ccc;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    background: #fafafa;
+    cursor: pointer;
+    transition: border-color 0.3s, background 0.3s;
+    position: relative;
+}
+
+.img-preview-box:hover {
+    border-color: var(--maroon2);
+    background: #fff5f5;
+}
+
+.img-preview-box img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 10px;
+    display: none;
+}
+
+.placeholder-text {
+    text-align: center;
+    color: #aaa;
+    font-size: 0.82rem;
+    line-height: 1.6;
+}
+
+.placeholder-text .upload-icon {
+    font-size: 2.2rem;
+    display: block;
+    margin-bottom: 6px;
+}
+
+.alert-custom {
+    border-radius: 10px;
+    font-size: 0.88rem;
+    margin-bottom: 20px;
+}
+
+.btn-add {
+    background: linear-gradient(135deg, var(--maroon), var(--maroon2));
+    border: none;
+    color: white;
+    padding: 13px;
+    font-weight: 600;
+    width: 100%;
+    border-radius: 12px;
+    font-size: 0.95rem;
+    transition: all 0.3s;
+    cursor: pointer;
+    font-family: 'Poppins', sans-serif;
+}
+
+.btn-add:hover {
+    background: linear-gradient(135deg, var(--maroon2), var(--maroon));
+    color: white;
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(68,1,1,0.3);
+}
+
+.btn-cancel {
+    background: #f0f0f0;
+    border: none;
+    color: var(--gray);
+    padding: 13px;
+    font-weight: 600;
+    width: 100%;
+    border-radius: 12px;
+    font-size: 0.95rem;
+    transition: all 0.3s;
+    text-decoration: none;
+    text-align: center;
+    display: block;
+    font-family: 'Poppins', sans-serif;
+}
+
+.btn-cancel:hover {
+    background: #e0e0e0;
+    color: var(--dark);
+}
+
+hr {
+    border: none;
+    border-top: 1px solid #eee;
+    margin: 20px 0;
+}
+
+@media (max-width: 576px) {
+    .form-card { padding: 20px; }
+    .page-header { padding: 18px 0; }
+    .img-preview-box { height: 160px; }
+}

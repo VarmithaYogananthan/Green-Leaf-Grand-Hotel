@@ -1,0 +1,37 @@
+:root {
+    --primary: #003580;
+    --secondary: #00b1ff;
+    --light: #f5f7fa;
+}
+
+body {
+    font-family: 'Segoe UI', sans-serif;
+    background-color: var(--light);
+}
+
+.navbar {
+    background-color: var(--primary) !important;
+}
+
+.room-card {
+    border: none;
+    border-radius: 10px;
+    transition: 0.3s;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+}
+
+.room-card:hover {
+    transform: translateY(-5px);
+}
+
+.btn-book {
+    background-color: var(--secondary);
+    border: none; color: white;
+}
+
+.review-section {
+    background: #fff;
+    padding: 20px;
+    border-radius: 8px;
+    margin-top: 20px;
+}

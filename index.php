@@ -1,0 +1,5 @@
+<?php require __DIR__.'/config.php'; uiHeader('Welcome'); ?>
+<section class="hero"><div><h1>Stay beautifully, book confidently.</h1><p>Explore Green Leaf Grand rooms and optional wellness, parking and dining. Pay securely to confirm your reservation, or hold a room for 30 minutes.</p><a class="btn" href="rooms.php">Explore rooms</a> <a class="btn" href="activities.php">View extra activities</a></div></section>
+<section class="panel"><h2>How booking works</h2><div class="steps"><span>1. Select dates &amp; room</span><span>2. Add optional services</span><span>3. Pay now or hold 30 minutes</span><span>4. Receive confirmation by email / SMS</span></div><p class="small">Phone and third-party bookings are entered by hotel staff. All listed prices use LKR.</p></section>
+<section class="panel"><h2>More than a stay</h2><p>Browse photos and information about pool, spa, gym, parking and dining.</p><p><a class="btn" href="activities.php">Explore Extra Activities →</a></p></section>
+<?php uiFooter(); ?>

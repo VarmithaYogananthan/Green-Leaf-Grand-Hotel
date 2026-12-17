@@ -1,0 +1,213 @@
+<?php
+declare(strict_types=1);
+function cfg(string $key, mixed $default=''): mixed { global $cfg; return $cfg[$key] ?? $default; }
+function baseUrl(string $path=''): string { return rtrim((string)cfg('base_url'), '/').'/'.ltrim($path,'/'); }
+function redirect(string $path): never { header('Location: '.$path, true, 303); exit; }
+function csrf(): string { if (empty($_SESSION['csrf'])) $_SESSION['csrf']=bin2hex(random_bytes(32)); return $_SESSION['csrf']; }
+function csrfInput(): string { return '<input type="hidden" name="csrf" value="'.h(csrf()).'">'; }
+function verifyCsrf(): void { if ($_SERVER['REQUEST_METHOD']!=='POST' || !isset($_SESSION['csrf']) || !hash_equals($_SESSION['csrf'], (string)($_POST['csrf']??''))) { http_response_code(403); exit('Invalid form token. Refresh and retry.'); } }
+function guest(): ?array {
+    global $pdo;
+    $id=(int)($_SESSION['user_id']??0);
+    $token=$_SESSION['auth_jwt']??null;
+    if (!$id || !is_string($token)) return null;
+    try { $claims=hotelJwtVerify($token); }
+    catch (Throwable $e) { error_log('JWT configuration or validation error: '.$e->getMessage()); $claims=null; }
+    if (!$claims || (string)$id!==$claims['sub']) {
+        // End authentication when the JWT expires or fails verification.
+        unset($_SESSION['user_id'],$_SESSION['role'],$_SESSION['auth_jwt']);
+        return null;
+    }
+    $q=$pdo->prepare('SELECT id,name,email,phone,role FROM hms_users WHERE id=?');
+    $q->execute([$id]); $user=$q->fetch();
+    if (!$user || $user['role']!==$claims['role']) {
+        unset($_SESSION['user_id'],$_SESSION['role'],$_SESSION['auth_jwt']);
+        return null;
+    }
+    return $user;
+}
+function postLoginDestination(array $user): string {
+    if (($user['role'] ?? '') === 'admin') {
+        unset($_SESSION['booking_return']);
+        return 'admin_dashboard.php';
+    }
+    $path = $_SESSION['booking_return'] ?? '';
+    unset($_SESSION['booking_return']);
+    if (is_string($path) && preg_match('/\Abookroom\.php\?id=([1-9][0-9]{0,9})\z/D', $path, $m)) {
+        $room = activeRoom((int)$m[1]);
+        if ($room) return 'bookroom.php?id='.(int)$room['id'];
+    }
+    return 'rooms.php';
+}
+function requireGuest(): array { $u=guest(); if (!$u) redirect('login.php'); return $u; }
+function requireCustomer(): array { $u=requireGuest(); if ($u['role']!=='customer') errorPage('Customer account required','Please sign in with a customer account.',403); return $u; }
+function requireAdmin(): array { $u=requireGuest(); if ($u['role']!=='admin') { http_response_code(403); exit('Admin only.'); } return $u; }
+function flash(string $text, string $kind='info'): void { $_SESSION['flash']=['text'=>$text,'kind'=>$kind]; }
+function showFlash(): void { if (!empty($_SESSION['flash'])) { $f=$_SESSION['flash']; unset($_SESSION['flash']); echo '<div class="alert '.h($f['kind']).'">'.h($f['text']).'</div>'; } }
+function uiHeader(string $title): void {
+    $user = guest();
+    $name = h((string)cfg('hotel_name', 'Green Leaf Grand'));
+    echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.h($title).' | '.$name.'</title><link rel="stylesheet" href="assets/hotel.css"></head><body><header class="top"><a class="brand" href="index.php"><img src="image/GreenLeafGrandlogo.png" alt="">'.$name.'</a><nav aria-label="Main navigation"><a href="rooms.php">Rooms</a><a href="activities.php">Extra Activities</a><a href="contact.php">Contact Us</a>';
+    if (!$user) {
+        echo '<a href="login.php">Guest Login</a><a href="admin_login.php">Admin Login</a>';
+    } else {
+        if ($user['role'] === 'admin') echo '<a href="admin_dashboard.php">Admin dashboard</a>';
+        else echo '<a href="mybooking.php">My Bookings</a>';
+        echo '<form method="post" action="logout.php">'.csrfInput().'<button class="link" type="submit">Logout</button></form>';
+    }
+    echo '</nav></header><main class="wrap">';
+    showFlash();
+}
+function uiFooter(): void {
+    echo '</main><footer class="hotel-footer"><div class="hotel-footer-content">'
+       .'<div class="hotel-footer-grid">'
+       .'<div class="hotel-footer-col"><h3>Green Leaf Grand</h3><p>No. 25, Hospital Road,<br>Jaffna 40000, Sri Lanka</p><p>Open 24/7</p></div>'
+       .'<div class="hotel-footer-col"><h4>Call us</h4><p>Mobile: <a href="tel:+94771234567">+94 77 123 4567</a></p><p>Landline: <a href="tel:+94212345678">021 234 5678</a></p></div>'
+       .'<div class="hotel-footer-col"><h4>Email</h4><p><a href="mailto:greenleafgrand@gmail.com">greenleafgrand@gmail.com</a></p><p>Jaffna, Sri Lanka</p></div>'
+       .'</div><p class="hotel-copyright">&copy; '.date('Y').' Green Leaf Grand. All rights reserved.</p>'
+       .'</div></footer></body></html>';
+}
+function errorPage(string $title, string $message, int $status=400): never {http_response_code($status); uiHeader($title); echo '<section class="panel"><h1>'.h($title).'</h1><p>'.h($message).'</p><a class="btn" href="rooms.php">Back to rooms</a></section>';uiFooter();exit;}
+function input(string $key,int $max=255): string { return substr(trim((string)($_POST[$key]??'')),0,$max); }
+function audit(int $adminId, ?int $bookingId, string $action, string $detail=''): void { global $pdo; $pdo->prepare('INSERT INTO hms_audit(admin_id,booking_id,action,detail) VALUES(?,?,?,?)')->execute([$adminId,$bookingId,$action,substr($detail,0,255)]); }
+function validateDates(string $cin,string $cout): int {
+    $n=nights($cin,$cout);
+    if ($cin < (new DateTimeImmutable('now',new DateTimeZone('Asia/Colombo')))->format('Y-m-d')) throw new DomainException('Check-in date is in the past.');
+    return $n;
+}
+function activeRoom(int $id): ?array { global $pdo; $q=$pdo->prepare('SELECT * FROM hms_rooms WHERE id=? AND is_active=1');$q->execute([$id]);return $q->fetch()?:null; }
+function occupied(PDO $pdo, int $roomId,string $cin,string $cout): bool {
+    $q=$pdo->prepare("SELECT id FROM hms_bookings WHERE room_id=? AND check_in < ? AND check_out > ? AND (status IN ('confirmed','checked_in','checkout_pending','completed') OR (status='held' AND hold_expires_at>UTC_TIMESTAMP())) LIMIT 1 FOR UPDATE");
+    $q->execute([$roomId,$cout,$cin]); return $q->fetchColumn()!==false;
+}
+function paidAmount(int $bookingId): float { global $pdo; $q=$pdo->prepare("SELECT COALESCE(SUM(amount),0) FROM hms_payments WHERE booking_id=? AND status='paid'");$q->execute([$bookingId]);return round((float)$q->fetchColumn(),2); }
+function refundAmount(int $bookingId): float { global $pdo; $q=$pdo->prepare("SELECT COALESCE(SUM(r.amount),0) FROM hms_refunds r JOIN hms_payments p ON p.id=r.payment_id WHERE p.booking_id=? AND r.status='refunded'");$q->execute([$bookingId]);return round((float)$q->fetchColumn(),2); }
+function booking(int $id): ?array {global $pdo; $q=$pdo->prepare('SELECT b.*,r.room_number,r.room_name FROM hms_bookings b JOIN hms_rooms r ON r.id=b.room_id WHERE b.id=?');$q->execute([$id]);return $q->fetch()?:null;}
+function viewBooking(int $id): array { $b=booking($id); if (!$b) errorPage('Not found','Booking does not exist.',404);$u=requireGuest();if ($u['role']!=='admin' && (int)$b['user_id']!==(int)$u['id']) errorPage('Forbidden','Not your booking.',403);return $b; }
+function expireDueHolds(int $limit=100): int {
+    global $pdo; $ids=$pdo->query("SELECT id FROM hms_bookings WHERE status='held' AND hold_expires_at <= UTC_TIMESTAMP() ORDER BY id LIMIT ".max(1,min(1000,$limit)))->fetchAll(PDO::FETCH_COLUMN);
+    $count=0;
+    foreach ($ids as $id) {
+        $pdo->beginTransaction();
+        try {
+            $q=$pdo->prepare('SELECT id,status,hold_expires_at,(hold_expires_at <= UTC_TIMESTAMP()) AS is_expired FROM hms_bookings WHERE id=? FOR UPDATE');$q->execute([(int)$id]);$b=$q->fetch();
+            if ($b && $b['status']==='held' && (bool)$b['is_expired']) {
+                $pdo->prepare("UPDATE hms_bookings SET status='expired' WHERE id=?")->execute([(int)$id]);$count++;
+            }
+            $pdo->commit();
+        }catch(Throwable $e){$pdo->rollBack();throw $e;}
+    }
+    return $count;
+}
+function servicesForIds(array $ids): array {
+    global $pdo;
+    $ids=array_values(array_unique(array_filter(array_map('intval',$ids),fn($v)=>$v>0)));
+    if (!$ids) return [];
+    if (count($ids)>30) throw new DomainException('Too many services selected.');
+    $q=$pdo->prepare('SELECT * FROM hms_services WHERE is_active=1 AND id IN ('.implode(',',array_fill(0,count($ids),'?')).')');$q->execute($ids);$rows=$q->fetchAll();
+    if (count($rows)!==count($ids)) throw new DomainException('Unavailable service selected.');
+    return $rows;
+}
+function createBooking(array $data): int {
+    global $pdo;
+    $roomId=(int)$data['room_id'];$cin=(string)$data['check_in'];$cout=(string)$data['check_out'];$ns=validateDates($cin,$cout);
+    $guestCount=(int)($data['guests']??1); if ($guestCount<1 || $guestCount>30) throw new DomainException('Invalid guest count.');
+    $name=trim((string)$data['guest_name']);$email=trim((string)$data['guest_email']);$phone=trim((string)($data['guest_phone']??''));
+    if (strlen($name)<2 || strlen($name)>160 || !filter_var($email,FILTER_VALIDATE_EMAIL) || !preg_match('/^\+[1-9][0-9]{7,14}$/',$phone)) throw new DomainException('Guest contact details are invalid.');
+    $source=(string)($data['source']??'website'); if (!in_array($source,['website','phone','walkin','third_party'],true)) throw new DomainException('Invalid booking channel.');
+    $external=trim((string)($data['external_reference']??''));
+    if ($source==='third_party' && $external==='') throw new DomainException('Third-party reservation reference required.');
+    $serviceIds=(array)($data['services']??[]);
+    $pdo->beginTransaction();
+    try {
+        // Lock the physical room before checking overlapping dates; InnoDB is essential.
+        $q=$pdo->prepare('SELECT * FROM hms_rooms WHERE id=? AND is_active=1 FOR UPDATE');$q->execute([$roomId]);$room=$q->fetch();
+        if (!$room) throw new DomainException('Room no longer available.');
+        if ($guestCount>(int)$room['max_guests']) throw new DomainException('Guest count exceeds room capacity.');
+        if (occupied($pdo,$roomId,$cin,$cout)) throw new DomainException('Room already booked or held for those dates.');
+        $q=$pdo->prepare('SELECT discount_percent FROM hms_channel_rates WHERE channel=?');$q->execute([$source]);$discount=(float)($q->fetchColumn()?:0);
+        $roomAmount=channelPrice((float)$room['price_per_night'],$ns,$discount);
+        $sv=servicesForIds($serviceIds);$extras=0.0;
+        foreach ($sv as $s) $extras+=round((float)$s['price']*($s['billing_unit']==='per_night'?$ns:1),2);
+        $extras=round($extras,2);$total=round($roomAmount+$extras,2);
+        if (isset($data['expected_total']) && abs($total-(float)$data['expected_total'])>0.001) throw new DomainException('Prices changed. Refresh the summary and verify the new total.');
+        if ($total < 0.01) throw new DomainException('This booking has no payable amount. Set a lower discount or a valid room price.');
+        $held=$source==='website';$ref='GLG-'.strtoupper(bin2hex(random_bytes(6)));
+        $q=$pdo->prepare('INSERT INTO hms_bookings(reference,user_id,room_id,guest_name,guest_email,guest_phone,source,external_reference,check_in,check_out,guests,status,hold_expires_at,room_amount,extras_amount,total_amount,confirmed_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+        $q->execute([$ref,$data['user_id']??null,$roomId,$name,$email,$phone,$source,$external?:null,$cin,$cout,$guestCount,$held?'held':'confirmed',$held?gmdate('Y-m-d H:i:s',time()+1800):null,number_format($roomAmount,2,'.',''),number_format($extras,2,'.',''),number_format($total,2,'.',''),$held?null:gmdate('Y-m-d H:i:s')]);
+        $id=(int)$pdo->lastInsertId();
+        $ins=$pdo->prepare('INSERT INTO hms_booking_services(booking_id,service_id,quantity,unit_price,billing_unit,line_total,added_by) VALUES(?,?,?,?,?,?,?)');
+        foreach ($sv as $s) $ins->execute([$id,$s['id'],1,$s['price'],$s['billing_unit'],number_format((float)$s['price']*($s['billing_unit']==='per_night'?$ns:1),2,'.',''),'guest']);
+        $pdo->commit();return $id;
+    }catch(Throwable $e){$pdo->rollBack();throw $e;}
+}
+function logNotice(?int $bookingId,string $channel,string $event,string $to,bool $ok,string $error=''): void {
+    global $pdo; $pdo->prepare('INSERT INTO hms_notifications(booking_id,channel,event_name,recipient,status,error_detail) VALUES(?,?,?,?,?,?)')->execute([$bookingId,$channel,$event,$to,$ok?'sent':'failed',substr($error,0,200)]);
+}
+function mailReady(): bool {
+    return (bool)(cfg('mail_host') && cfg('mail_from') &&
+        (!cfg('mail_auth',true) || (cfg('mail_user') && cfg('mail_pass'))) &&
+        is_file(__DIR__.'/vendor/autoload.php'));
+}
+function sendEmail(string $recipient,string $subject,string $body,?int $bookingId=null,string $event='message'): bool {
+    $ok=false;$reason='';
+    try {
+        if (!mailReady()) throw new RuntimeException('SMTP is not configured.');
+        if (!is_file(__DIR__.'/vendor/autoload.php')) throw new RuntimeException('Run composer install first.');
+        require_once __DIR__.'/vendor/autoload.php';
+        $m=new PHPMailer\PHPMailer\PHPMailer(true);
+        $m->isSMTP();$m->Host=(string)cfg('mail_host');$m->SMTPAuth=(bool)cfg('mail_auth',true);$m->Username=(string)cfg('mail_user');$m->Password=(string)cfg('mail_pass');
+        $m->Port=(int)cfg('mail_port',587);
+        $mode=(string)cfg('mail_encryption',$m->Port===465?'ssl':'tls');
+        if ($mode==='none') { $m->SMTPSecure=''; $m->SMTPAutoTLS=false; }
+        else { $m->SMTPSecure=$mode==='ssl'?PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_SMTPS:PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_STARTTLS; }
+        $m->CharSet='UTF-8';$m->setFrom((string)cfg('mail_from'),(string)cfg('mail_from_name','Green Leaf Grand'));
+        $m->addAddress($recipient);$m->Subject=$subject;$m->Body=$body;$m->send();$ok=true;
+    }catch(Throwable $e){$reason=$e->getMessage();error_log('Hotel mail failed: '.$reason);}
+    logNotice($bookingId,'email',$event,$recipient,$ok,$reason);return $ok;
+}
+function sendSms(string $recipient,string $message,?int $bookingId=null,string $event='booking'): bool {
+    $ok=false;$reason='';
+    try {
+        $sid=(string)cfg('twilio_sid');$token=(string)cfg('twilio_token');$from=(string)cfg('twilio_from');
+        if (!$sid || !$token || !$from) throw new RuntimeException('Twilio SMS not configured.');
+        if (!preg_match('/^\+[1-9][0-9]{7,14}$/',$recipient)) throw new RuntimeException('Use E.164 phone format, e.g. +94...');
+        $c=curl_init('https://api.twilio.com/2010-04-01/Accounts/'.rawurlencode($sid).'/Messages.json');
+        curl_setopt_array($c,[CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>http_build_query(['From'=>$from,'To'=>$recipient,'Body'=>$message]),CURLOPT_USERPWD=>$sid.':'.$token,CURLOPT_RETURNTRANSFER=>true,CURLOPT_TIMEOUT=>12]);
+        $body=curl_exec($c);$status=(int)curl_getinfo($c,CURLINFO_HTTP_CODE);$err=curl_error($c);curl_close($c);
+        if ($body===false || $status<200 || $status>=300) throw new RuntimeException('SMS provider HTTP '.$status.' '.$err);
+        $ok=true;
+    }catch(Throwable $e){$reason=$e->getMessage();error_log('Hotel SMS failed: '.$reason);}
+    logNotice($bookingId,'sms',$event,$recipient,$ok,$reason);return $ok;
+}
+function bookingNotice(int $id,string $event='confirmed'): void {
+    $b=booking($id); if (!$b) return;
+    $msg='Green Leaf Grand booking '.$b['reference'].' '.$event.'. Room '.$b['room_number'].', '.$b['check_in'].' to '.$b['check_out'].'. Total '.money($b['total_amount']).'.';
+    sendEmail($b['guest_email'],'Hotel booking '.$event.' - '.$b['reference'],$msg,$id,$event);
+    if ($b['guest_phone']!=='') sendSms($b['guest_phone'],$msg,$id,$event);
+}
+function roomImage(array $room): string {
+    // Photo-style AI-generated sample images, NOT photographs of real hotel rooms.
+    // Keep any hotel-supplied custom photo already stored in the database.
+    $type = strtolower(trim(preg_replace('/\s+/', ' ', (string)($room['room_type'] ?? ''))));
+    $category = [
+        'single non-ac'=>'single-non-ac.jpg', 'single non ac'=>'single-non-ac.jpg',
+        'single ac'=>'single-ac.jpg',
+        'double non-ac'=>'double-non-ac.jpg', 'double non ac'=>'double-non-ac.jpg',
+        'double ac'=>'double-ac.jpg',
+        'family non-ac'=>'family-non-ac.jpg', 'family non ac'=>'family-non-ac.jpg',
+        'family ac'=>'family-ac.jpg',
+        'master bedroom'=>'master-bedroom.jpg',
+        'deluxe room'=>'deluxe-room.jpg',
+        'guest room'=>'guest-room.jpg',
+    ];
+    $name = basename((string)($room['image_path'] ?? ''));
+    $oldPlaceholders = ['hotel1photo.webp','logo.jpg','greenleafgrandlogo.png'];
+    if ($name !== '' && !in_array(strtolower($name), $oldPlaceholders, true)
+        && !preg_match('/^room-type-[1-9]\.svg$/i', $name)
+        && is_file(__DIR__.'/image/'.$name)) {
+        return 'image/'.rawurlencode($name);
+    }
+    $image = $category[$type] ?? 'guest-room.jpg';
+    return is_file(__DIR__.'/image/'.$image) ? 'image/'.rawurlencode($image) : 'image/hotel1photo.webp';
+}

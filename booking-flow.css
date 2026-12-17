@@ -1,0 +1,24 @@
+.flow-container{max-width:850px;margin:auto}
+.flow-progress{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:0 0 24px}
+.flow-progress span{background:#f1e9df;color:#766e68;border-radius:8px;padding:10px 4px;text-align:center;font-size:.85rem;font-weight:600}
+.flow-progress .active{background:var(--maroon);color:#fff}
+.flow-card,.summary-card,.food-card,.service-card{background:white;border:1px solid var(--line);border-radius:18px;padding:clamp(20px,4vw,42px);box-shadow:0 10px 38px #4401010b}
+.flow-heading{display:flex;gap:16px;align-items:center;margin-bottom:20px}
+.flow-heading h1,.flow-heading p{margin:0}.flow-icon,.food-icon{font-size:2rem}
+.booking-grid,.food-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.booking-field{margin:12px 0}.booking-field small{color:var(--muted)}
+.room-price,.total-box,.summary-row{display:flex;justify-content:space-between;gap:14px;align-items:center}
+.room-price,.total-box{padding:18px;background:#f9f0e1;border-radius:10px;margin:24px 0}
+.total-box strong{color:var(--maroon);font-size:1.6rem}.next-button{width:100%;margin-top:16px}
+.service-card{display:grid;grid-template-columns:150px 1fr;gap:26px;align-items:center}
+.service-image{display:grid;place-items:center;min-height:160px;border-radius:14px;background:#f9f0e1;font-size:4rem}
+.service-price{font-weight:700;color:var(--maroon);margin:12px 0}
+.step-label{color:#79592b;text-transform:uppercase;font-size:.75rem;font-weight:bold;letter-spacing:.07em}
+.yes-no{display:flex;gap:12px;flex-wrap:wrap;margin-top:20px}.choice.no{background:#e9e2d9;color:var(--ink)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.food-option{display:flex;align-items:center;border:1px solid var(--line);padding:16px;border-radius:10px;gap:12px;cursor:pointer;margin:0}
+.food-option small{display:block;font-weight:400;color:var(--muted)}.food-check{display:none;margin-left:auto;color:#288344}.food-option:has(input:checked) .food-check{display:block}
+.food-note{margin:20px 0;color:var(--muted)}.summary-section{padding:12px 0;border-bottom:1px solid var(--line)}
+.summary-row{padding:8px 0}.small-row,.summary-empty{color:var(--muted)}
+.flow-error{background:#ffe8e8;color:#750000;padding:12px;border-radius:8px}
+@media(max-width:600px){.flow-progress{grid-template-columns:repeat(3,1fr)}.service-card,.booking-grid,.food-grid{grid-template-columns:1fr}.service-image{min-height:90px}.total-box strong{font-size:1.15rem}}

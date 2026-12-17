@@ -1,0 +1,5 @@
+<?php require __DIR__.'/config.php';
+$id=(int)($_GET['id']??0);$r=activeRoom($id);if(!$r)errorPage('Room not found','Choose a different room.',404);
+$q=$pdo->prepare("SELECT rv.rating,rv.comment,rv.created_at FROM hms_reviews rv JOIN hms_bookings b ON b.id=rv.booking_id WHERE rv.room_id=? AND b.status='completed' ORDER BY rv.id DESC LIMIT 30");$q->execute([$id]);$reviews=$q->fetchAll();uiHeader('Room reviews');?>
+<section class="panel"><h1><?=h($r['room_name'])?> · <?=h($r['room_number'])?></h1><img src="<?=h(roomImage($r))?>" alt="Room illustration or hotel-provided photo" style="max-width:100%;max-height:320px"><p><?=h($r['description']??'')?></p><a class="btn" href="bookroom.php?id=<?=$id?>">Select this room</a></section>
+<section class="panel"><h2>Verified-stay room reviews</h2><?php foreach($reviews as $r):?><p>★ <?= (int)$r['rating']?> / 5 — <?=h($r['comment'])?><br><small><?=h($r['created_at'])?></small></p><?php endforeach;?><?php if(!$reviews):?><p>No verified reviews for this room yet.</p><?php endif;?></section><?php uiFooter();

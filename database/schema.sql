@@ -1,0 +1,117 @@
+-- Fresh database only. Import into an empty MySQL 8 / MariaDB 10.6+ database.
+-- All timestamps are UTC unless explicitly documented.
+SET NAMES utf8mb4;
+CREATE TABLE hms_users (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, name VARCHAR(160) NOT NULL,
+ email VARCHAR(190) NOT NULL UNIQUE, phone VARCHAR(32) NOT NULL DEFAULT '',
+ password_hash VARCHAR(255) NOT NULL, role ENUM('customer','admin') NOT NULL DEFAULT 'customer',
+ failed_logins TINYINT UNSIGNED NOT NULL DEFAULT 0, locked_until DATETIME NULL,
+ created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE hms_rooms (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, room_number VARCHAR(40) NOT NULL UNIQUE,
+ room_name VARCHAR(160) NOT NULL, room_type VARCHAR(100) NOT NULL,
+ description TEXT NOT NULL, image_path VARCHAR(255) NOT NULL DEFAULT '',
+ max_guests TINYINT UNSIGNED NOT NULL, price_per_night DECIMAL(12,2) NOT NULL,
+ is_active TINYINT(1) NOT NULL DEFAULT 1
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE hms_services (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, code VARCHAR(40) NOT NULL UNIQUE,
+ name VARCHAR(100) NOT NULL, price DECIMAL(12,2) NOT NULL DEFAULT 0,
+ billing_unit ENUM('per_booking','per_night') NOT NULL DEFAULT 'per_booking',
+ is_active TINYINT(1) NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE hms_channel_rates (
+ channel ENUM('website','phone','walkin','third_party') PRIMARY KEY,
+ discount_percent DECIMAL(5,2) NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT INTO hms_channel_rates(channel) VALUES ('website'),('phone'),('walkin'),('third_party');
+INSERT INTO hms_services(code,name) VALUES
+ ('parking','Parking'),('spa','Spa'),('gym','Gym'),('breakfast','Breakfast'),('lunch','Lunch'),('dinner','Dinner');
+CREATE TABLE hms_bookings (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, reference VARCHAR(40) NOT NULL UNIQUE,
+ user_id BIGINT UNSIGNED NULL, room_id BIGINT UNSIGNED NOT NULL,
+ guest_name VARCHAR(160) NOT NULL, guest_email VARCHAR(190) NOT NULL, guest_phone VARCHAR(32) NOT NULL,
+ source ENUM('website','phone','walkin','third_party') NOT NULL, external_reference VARCHAR(120) NULL,
+ check_in DATE NOT NULL, check_out DATE NOT NULL, guests TINYINT UNSIGNED NOT NULL,
+ status ENUM('held','confirmed','checked_in','checkout_pending','completed','cancelled','expired') NOT NULL,
+ hold_expires_at DATETIME NULL, room_amount DECIMAL(12,2) NOT NULL, extras_amount DECIMAL(12,2) NOT NULL,
+ total_amount DECIMAL(12,2) NOT NULL, final_total DECIMAL(12,2) NULL,
+ confirmed_at DATETIME NULL, checked_in_at DATETIME NULL, checkout_started_at DATETIME NULL,
+ checked_out_at DATETIME NULL, cancelled_at DATETIME NULL, cancellation_reason VARCHAR(255) NULL,
+ created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ INDEX room_dates(room_id,check_in,check_out,status), INDEX hold_expiry(status,hold_expires_at),
+ FOREIGN KEY(user_id) REFERENCES hms_users(id), FOREIGN KEY(room_id) REFERENCES hms_rooms(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE hms_booking_services (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, booking_id BIGINT UNSIGNED NOT NULL,
+ service_id BIGINT UNSIGNED NOT NULL, quantity SMALLINT UNSIGNED NOT NULL DEFAULT 1,
+ unit_price DECIMAL(12,2) NOT NULL, billing_unit ENUM('per_booking','per_night') NOT NULL,
+ line_total DECIMAL(12,2) NOT NULL, added_by ENUM('guest','admin') NOT NULL DEFAULT 'guest',
+ FOREIGN KEY(booking_id) REFERENCES hms_bookings(id), FOREIGN KEY(service_id) REFERENCES hms_services(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE hms_payments (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, booking_id BIGINT UNSIGNED NOT NULL,
+ phase ENUM('booking','checkout') NOT NULL, method ENUM('payhere','cash','third_party') NOT NULL,
+ status ENUM('pending','paid','failed','reconciliation_required','chargeback_review','refund_pending','refunded') NOT NULL DEFAULT 'pending',
+ amount DECIMAL(12,2) NOT NULL, currency CHAR(3) NOT NULL DEFAULT 'LKR',
+ order_reference VARCHAR(120) NULL UNIQUE, provider_payment_id VARCHAR(120) NULL,
+ paid_at DATETIME NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE KEY provider_id(method,provider_payment_id), FOREIGN KEY(booking_id) REFERENCES hms_bookings(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE hms_refunds (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, payment_id BIGINT UNSIGNED NOT NULL UNIQUE,
+ amount DECIMAL(12,2) NOT NULL, status ENUM('pending','processing','refunded','failed') NOT NULL DEFAULT 'pending',
+ provider_reference VARCHAR(120) NULL, completed_at DATETIME NULL,
+ created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(payment_id) REFERENCES hms_payments(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE hms_otps (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, user_id BIGINT UNSIGNED NOT NULL,
+ code_hash VARCHAR(255) NOT NULL, attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+ expires_at DATETIME NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, used_at DATETIME NULL,
+ INDEX user_created(user_id,created_at), FOREIGN KEY(user_id) REFERENCES hms_users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE hms_password_resets (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, user_id BIGINT UNSIGNED NOT NULL,
+ token_hash CHAR(64) NOT NULL UNIQUE, expires_at DATETIME NOT NULL,
+ created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, used_at DATETIME NULL,
+ INDEX user_created(user_id,created_at), FOREIGN KEY(user_id) REFERENCES hms_users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE hms_notifications (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, booking_id BIGINT UNSIGNED NULL,
+ channel ENUM('email','sms') NOT NULL, event_name VARCHAR(60) NOT NULL, recipient VARCHAR(190) NOT NULL,
+ status ENUM('sent','failed') NOT NULL, error_detail VARCHAR(200) NOT NULL DEFAULT '',
+ created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(booking_id) REFERENCES hms_bookings(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE hms_audit (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, admin_id BIGINT UNSIGNED NOT NULL, booking_id BIGINT UNSIGNED NULL,
+ action VARCHAR(60) NOT NULL, detail VARCHAR(255) NOT NULL DEFAULT '', created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY(admin_id) REFERENCES hms_users(id), FOREIGN KEY(booking_id) REFERENCES hms_bookings(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE hms_reviews (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, booking_id BIGINT UNSIGNED NOT NULL UNIQUE,
+ user_id BIGINT UNSIGNED NOT NULL, room_id BIGINT UNSIGNED NOT NULL, rating TINYINT UNSIGNED NOT NULL,
+ comment TEXT NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY(booking_id) REFERENCES hms_bookings(id), FOREIGN KEY(user_id) REFERENCES hms_users(id), FOREIGN KEY(room_id) REFERENCES hms_rooms(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE hms_hotel_reviews (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, booking_id BIGINT UNSIGNED NOT NULL UNIQUE,
+ user_id BIGINT UNSIGNED NOT NULL, rating TINYINT UNSIGNED NOT NULL, comment TEXT NOT NULL,
+ created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY(booking_id) REFERENCES hms_bookings(id), FOREIGN KEY(user_id) REFERENCES hms_users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE hms_staff (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, staff_code VARCHAR(20) NOT NULL UNIQUE,
+ full_name VARCHAR(150) NOT NULL, phone VARCHAR(30) NOT NULL DEFAULT '', email VARCHAR(190) NULL UNIQUE,
+ job_title VARCHAR(100) NOT NULL, employment_status VARCHAR(30) NOT NULL DEFAULT 'active'
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE hms_staff_services (
+ staff_id BIGINT UNSIGNED NOT NULL, service_name VARCHAR(30) NOT NULL,
+ PRIMARY KEY(staff_id,service_name), FOREIGN KEY(staff_id) REFERENCES hms_staff(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE hms_staff_shifts (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, staff_id BIGINT UNSIGNED NOT NULL,
+ service_name VARCHAR(30) NOT NULL, starts_at DATETIME NOT NULL, ends_at DATETIME NOT NULL,
+ work_description VARCHAR(255) NOT NULL DEFAULT '', shift_status VARCHAR(30) NOT NULL DEFAULT 'scheduled',
+ INDEX staff_times(staff_id,starts_at,ends_at), FOREIGN KEY(staff_id) REFERENCES hms_staff(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

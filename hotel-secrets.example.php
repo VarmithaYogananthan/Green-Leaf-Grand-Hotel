@@ -1,0 +1,14 @@
+<?php
+// Copy OUTSIDE the public web root as hotel-secrets.php; never commit real credentials.
+return [
+    'db_host' => '127.0.0.1', 'db_port' => 3306, 'db_name' => 'hotel_db',
+    'db_user' => 'YOUR_DATABASE_USER', 'db_pass' => '',
+    'base_url' => 'http://localhost/hotel',
+    'jwt_secret' => '', // Generate with php -r "echo bin2hex(random_bytes(32)), PHP_EOL;"
+    'hotel_name' => 'Green Leaf Grand',
+    'mail_host' => '', 'mail_port' => 587, 'mail_user' => '', 'mail_pass' => '',
+    'mail_from' => '', 'mail_from_name' => 'Green Leaf Grand',
+    'mail_auth' => true, 'mail_encryption' => 'tls',
+    'payhere_merchant_id' => '', 'payhere_merchant_secret' => '', 'payhere_sandbox' => true,
+    'twilio_sid' => '', 'twilio_token' => '', 'twilio_from' => '',
+];

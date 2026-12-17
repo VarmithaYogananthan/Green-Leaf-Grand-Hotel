@@ -1,0 +1,8 @@
+/hotel-secrets.php
+/.env
+/.env.*
+!/.env.example
+/vendor/
+/image/hms_*
+*.log
+.DS_Store

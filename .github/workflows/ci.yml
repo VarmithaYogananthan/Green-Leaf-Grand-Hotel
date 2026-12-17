@@ -1,0 +1,41 @@
+name: PHP checks
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: ci-root
+          MARIADB_DATABASE: hotel_db
+          MARIADB_USER: hotel
+          MARIADB_PASSWORD: ci-db
+        ports: ['3306:3306']
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=30
+    env:
+      HOTEL_DB_HOST: 127.0.0.1
+      HOTEL_DB_NAME: hotel_db
+      HOTEL_DB_USER: hotel
+      HOTEL_DB_PASS: ci-db
+      HOTEL_JWT_SECRET: ci-only-not-a-production-secret-0123456789
+      HOTEL_BASE_URL: http://127.0.0.1:8080
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, curl
+      - run: composer install --no-interaction --prefer-dist
+      - run: find . -path ./vendor -prune -o -name '*.php' -print0 | xargs -0 -n1 php -l
+      - run: php tests/domain_test.php
+      - run: |
+          mysql -h 127.0.0.1 -u hotel -pci-db hotel_db < database/schema.sql
+          mysql -h 127.0.0.1 -u hotel -pci-db hotel_db < database/demo.sql
+          php tests/db_test.php
+      - run: |
+          php -S 127.0.0.1:8080 router.php >/tmp/hotel.log 2>&1 &
+          sleep 2
+          for page in index.php rooms.php activities.php contact.php login.php signup.php; do
+            curl -fsS "http://127.0.0.1:8080/$page" | grep -q 'Green Leaf Grand'
+          done
