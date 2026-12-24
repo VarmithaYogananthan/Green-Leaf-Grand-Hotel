@@ -68,3 +68,21 @@ Web error display is disabled to avoid exposing passwords and reset links in sta
 - Customers and admins can cancel unused held/confirmed reservations; the room is released, final payable bill is zero, and actual prepayments are placed in the refund queue. Refunds must be performed at PayHere/reception and marked complete with the actual reference. Checked-in, checkout-pending and completed stays cannot be cancelled. Delayed or duplicate provider payments are reconciled separately.
 - Booking confirmation, cancellation and completed checkout send the itemized bill, room, booking/confirmation timestamps and stay dates to the guest email and SMS via Twilio. Check-in/out times default to 14:00/11:00 Sri Lanka time; adjust private `check_in_time` and `check_out_time` to actual hotel policy. Neither SMTP acceptance nor Twilio acceptance proves inbox/handset delivery. Docker Mailpit is local only; for Gmail use your authenticated mailbox or verified sender alias and a real App Password. Check the provider activity/bounce logs using the message ID/SMS SID shown under Admin → Recent notification attempts. Admin can retry missing/failed channels independently or explicitly resend both (which may duplicate a message). Keep all credentials private.
 - New lifecycle tests cover multi-activity pricing, unpaid confirmation, released rooms, prepayment refund request, and cancellation protection for stayed/completed bookings. CI uses Xdebug for measured **core line coverage** (domain.php, jwt.php, lib.php only), merges test runs and uploads the report; not whole-app coverage.
+
+
+## Delivery diagnostics and recovery
+
+Run from the project folder with your **private** configuration in place. For WAMP, use the installed PHP executable (set the correct path/version in Windows Terminal) and run:
+
+```sh
+php cli/check_integrations.php
+php cli/check_integrations.php --email=your-own-test-recipient@example.com
+php cli/check_integrations.php --sms=+94770000000
+php cli/retry_notifications.php
+```
+
+Supply only an email or phone that you are authorized to test. Without the optional flags, the diagnostic command does not transmit anything; it reports configuration presence, not live delivery. Never paste passwords, merchant secrets, or Twilio tokens into public logs or GitHub. Check *your actual* inbox/spam or handset after a test; provider acceptance alone is not proof of final delivery. For SMTP credentials use the authenticated mailbox or a verified sender alias. For Twilio activate an authorized sender/recipient and check provider delivery status independently.
+
+Schedule `php cli/retry_notifications.php` every 15 minutes from Windows Task Scheduler or a hosting scheduler. Run it from the project folder with the same private config used by the website. The worker recovers missing/failed current-state notifications from the last seven days, with up to three logged attempts per channel (including the initial attempt), 15-minute cooldown and a per-run cap. Accepted channels are skipped; stale confirmation notices are never sent after cancellation. Manual retry/resend is available under Admin for older or exhausted bookings. Like any SMTP/SMS retry after a crash, provider acceptance followed by a DB logging failure may cause a duplicate. No database schema change/re-import is needed.
+
+Verified late payments for cancelled or expired bookings automatically create a pending refund request without restoring the room or claiming money has been returned. Staff must perform and verify the refund using the payment provider, then record the actual reference. Chargebacks (including late receipts) block refund recording and are flagged for separate review; do not issue a second payment for disputed funds. CI uses fake merchant IDs for signed callback tests and a real **local** Mailpit SMTP test inbox, not live PayHere, Gmail or Twilio. The coverage report includes these integration tests.

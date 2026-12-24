@@ -9,7 +9,7 @@ $original=(float)$b['total_amount'];$final=$cancelled?0:(float)($b['final_total'
 $due=$cancelled?0:checkoutDue($final,$netPaid);
 $extras=bookingExtras($id);
 $q=$pdo->prepare('SELECT phase,method,status,amount,created_at FROM hms_payments WHERE booking_id=? ORDER BY id DESC');$q->execute([$id]);$payments=$q->fetchAll();
-$q=$pdo->prepare('SELECT r.amount,r.status,r.provider_reference FROM hms_refunds r JOIN hms_payments p ON p.id=r.payment_id WHERE p.booking_id=? ORDER BY r.id DESC');$q->execute([$id]);$refunds=$q->fetchAll();
+$q=$pdo->prepare('SELECT r.amount,r.status,r.provider_reference,p.status AS payment_status FROM hms_refunds r JOIN hms_payments p ON p.id=r.payment_id WHERE p.booking_id=? ORDER BY r.id DESC');$q->execute([$id]);$refunds=$q->fetchAll();
 $q=$pdo->prepare('SELECT channel,status,created_at FROM hms_notifications WHERE booking_id=? AND event_name=? ORDER BY id DESC');
 $q->execute([$id,$b['status']]);$notices=[];foreach($q->fetchAll() as $n) if (!isset($notices[$n['channel']])) $notices[$n['channel']]=$n;
 uiHeader('Booking '.$b['reference']);
@@ -52,7 +52,7 @@ uiHeader('Booking '.$b['reference']);
     <h3>Payment history</h3>
     <div class="table-scroll"><table><tr><th>Phase</th><th>Method</th><th>Amount</th><th>Status</th></tr><?php foreach($payments as $p):?><tr><td><?=h($p['phase'])?></td><td><?=h($p['method'])?></td><td><?=money($p['amount'])?></td><td><?=h($p['status'])?></td></tr><?php endforeach;?></table></div>
     <?php if(!$payments):?><p>No payment has been collected yet.</p><?php endif;?>
-    <?php if($refunds):?><h3>Refund history</h3><div class="table-scroll"><table><tr><th>Amount</th><th>Status</th><th>Refund reference</th></tr><?php foreach($refunds as $r):?><tr><td><?=money($r['amount'])?></td><td><?=h($r['status'])?></td><td><?=h($r['provider_reference']??'—')?></td></tr><?php endforeach;?></table></div><?php endif;?>
+    <?php if($refunds):?><h3>Refund history</h3><div class="table-scroll"><table><tr><th>Amount</th><th>Status</th><th>Refund reference</th></tr><?php foreach($refunds as $r):?><tr><td><?=money($r['amount'])?></td><td><?=h($r['payment_status']==='chargeback_review' && $r['status']!=='refunded'?'chargeback review — refund blocked':$r['status'])?></td><td><?=h($r['provider_reference']??'—')?></td></tr><?php endforeach;?></table></div><?php endif;?>
     <?php if(in_array($b['status'],['confirmed','cancelled','completed'],true)):?>
         <h3>Email &amp; SMS</h3>
         <?php foreach(['email'=>'Email','sms'=>'SMS'] as $channel=>$label):?><p><?=h($label)?>: <?=isset($notices[$channel])?($notices[$channel]['status']==='sent'?'Accepted by provider (delivery not verified)':'Failed — contact reception for retry'):'Not sent yet — contact reception'?></p><?php endforeach;?>
