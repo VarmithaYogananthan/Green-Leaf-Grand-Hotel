@@ -1,0 +1,91 @@
+<?php
+declare(strict_types=1);
+// Creates temporary users/session files only for a disposable CI database and local web server.
+if (PHP_SAPI!=='cli' || getenv('HOTEL_CI_TEST')!=='1' || !getenv('HOTEL_TEST_SESSION_DIR')) exit(1);
+require dirname(__DIR__).'/config.php';
+if (cfg('base_url')!=='http://127.0.0.1:8080' || cfg('mail_host')!=='127.0.0.1' || (int)cfg('mail_port')!==1025 || smsReady()) throw new RuntimeException('Unsafe HTTP test configuration');
+function verifyHttp(bool $condition,string $message):void {if(!$condition)throw new RuntimeException($message);}
+function request(string $path,?array $data=null,?string $sid=null):array {
+    $ch=curl_init('http://127.0.0.1:8080/'.$path);
+    $headers=[];
+    curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_TIMEOUT=>25,
+        CURLOPT_HEADERFUNCTION=>function($ch,$line) use(&$headers) {if (str_contains($line,':')){[$key,$value]=explode(':',$line,2);$headers[strtolower(trim($key))]=trim($value);}return strlen($line);}]);
+    if ($sid!==null) curl_setopt($ch,CURLOPT_COOKIE,'greenleaf_hms='.$sid);
+    if ($data!==null) curl_setopt_array($ch,[CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>http_build_query($data)]);
+    $body=curl_exec($ch);$status=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);curl_close($ch);
+    if ($body===false) throw new RuntimeException('HTTP request failed: '.$path);
+    return ['status'=>$status,'body'=>$body,'location'=>$headers['location']??''];
+}
+function sessionFor(int $id,string $role):array {
+    $token=bin2hex(random_bytes(32));$sid=bin2hex(random_bytes(24));
+    session_save_path(getenv('HOTEL_TEST_SESSION_DIR'));session_name('greenleaf_hms');session_id($sid);session_start();
+    $_SESSION=['user_id'=>$id,'role'=>$role,'auth_jwt'=>hotelJwtIssue($id,$role),'csrf'=>$token];
+    session_write_close();return [$sid,$token];
+}
+function followBooking(array $response):int {
+    verifyHttp($response['status']===303 && preg_match('/booking_details\.php\?id=(\d+)/',$response['location'],$m)===1,'booking redirect expected');
+    return (int)$m[1];
+}
+$ids=[];$users=[];$sessions=[];
+try {
+    foreach(['customer','customer','admin'] as $role) {
+        $email='http-test-'.bin2hex(random_bytes(6)).'@example.invalid';
+        $pdo->prepare("INSERT INTO hms_users(name,email,phone,password_hash,role) VALUES(?,?,?,?,?)")->execute(['CI HTTP user',$email,'+94770000000',password_hash(bin2hex(random_bytes(10)),PASSWORD_DEFAULT),$role]);
+        $uid=(int)$pdo->lastInsertId();$users[]=$uid;$sessions[]=sessionFor($uid,$role);
+    }
+    [[$sid,$csrf],[$other,$otherCsrf],[$admin,$adminCsrf]]=$sessions;
+    $room=$pdo->query("SELECT * FROM hms_rooms WHERE is_active=1 ORDER BY id LIMIT 1")->fetch();
+    $services=$pdo->query("SELECT * FROM hms_services WHERE is_active=1 ORDER BY id LIMIT 2")->fetchAll();
+    verifyHttp(count($services)===2,'activities seeded');
+    $in=(new DateTimeImmutable('today',new DateTimeZone('Asia/Colombo')))->format('Y-m-d');
+    $out=(new DateTimeImmutable('tomorrow',new DateTimeZone('Asia/Colombo')))->format('Y-m-d');
+    verifyHttp(request('booking.php?room_id='.$room['id'])['status']===303,'anonymous booking requires auth');
+    verifyHttp(request('booking.php',['room_id'=>$room['id'],'check_in'=>$in,'check_out'=>$out,'guests'=>1,'csrf'=>'bad'],$sid)['status']===403,'invalid form token rejected');
+    verifyHttp(request('booking.php',['room_id'=>$room['id'],'check_in'=>$in,'check_out'=>$out,'guests'=>1,'csrf'=>$csrf],$sid)['location']==='booking_activities.php','stay selection');
+    verifyHttp(request('booking_activities.php',['services'=>array_column($services,'id'),'csrf'=>$csrf],$sid)['location']==='booking_payment.php','multiple activities');
+    $review=request('booking_payment.php',null,$sid);
+    verifyHttp($review['status']===200 && preg_match('/name="quoted_total" value="([0-9.]+)"/',$review['body'],$m)===1,'server quote displayed');
+    $quote=$m[1];
+    $tampered=request('booking_payment.php',['csrf'=>$csrf,'quoted_total'=>'0.01'],$sid);
+    verifyHttp($tampered['status']===200 && str_contains($tampered['body'],'Prices changed'),'tampered bill rejected');
+    $id=followBooking(request('booking_payment.php',['csrf'=>$csrf,'quoted_total'=>$quote],$sid));$ids[]=$id;
+    verifyHttp(count(bookingExtras($id))===2 && booking($id)['status']==='held','booking and activity snapshot stored');
+    verifyHttp(request('booking_details.php?id='.$id,null,$other)['status']===403,'other guest cannot read reservation');
+    $payments=request('payment.php?id='.$id,null,$sid);
+    verifyHttp($payments['status']===200 && str_contains($payments['body'],'Normal payment at reception') && str_contains($payments['body'],'Online / card payment'),'payment choices');
+    request('customer_booking_action.php',['csrf'=>$otherCsrf,'booking_id'=>$id,'action'=>'pay_at_reception'],$other);
+    verifyHttp(booking($id)['status']==='held','other guest cannot confirm');
+    request('customer_booking_action.php',['csrf'=>$csrf,'booking_id'=>$id,'action'=>'pay_at_reception'],$sid);
+    verifyHttp(booking($id)['status']==='confirmed' && paidAmount($id)===0.0,'reception confirmation is unpaid');
+    verifyHttp(request('admin_action.php',['csrf'=>$csrf,'booking_id'=>$id,'action'=>'checkin'],$sid)['status']===403,'customer cannot use admin check-in');
+    request('admin_action.php',['csrf'=>$adminCsrf,'booking_id'=>$id,'action'=>'checkin'],$admin);
+    verifyHttp(booking($id)['status']==='checked_in','staff checked in');
+    request('customer_booking_action.php',['csrf'=>$csrf,'booking_id'=>$id,'action'=>'cancel','reason'=>'no'],$sid);
+    verifyHttp(booking($id)['status']==='checked_in','customer cannot cancel stayed booking');
+    request('admin_action.php',['csrf'=>$adminCsrf,'booking_id'=>$id,'action'=>'prepare_checkout'],$admin);
+    verifyHttp(booking($id)['status']==='checkout_pending','staff prepared bill');
+    request('admin_action.php',['csrf'=>$adminCsrf,'booking_id'=>$id,'action'=>'complete_checkout'],$admin);
+    verifyHttp(booking($id)['status']==='checkout_pending','unpaid checkout cannot complete');
+    request('admin_action.php',['csrf'=>$adminCsrf,'booking_id'=>$id,'action'=>'cash','amount'=>$quote],$admin);
+    verifyHttp(checkoutDue((float)$quote,netPaidAmount($id))===0.0,'cash recorded after collection');
+    request('admin_action.php',['csrf'=>$adminCsrf,'booking_id'=>$id,'action'=>'complete_checkout'],$admin);
+    verifyHttp(booking($id)['status']==='completed','successful checkout');
+    request('customer_booking_action.php',['csrf'=>$csrf,'booking_id'=>$id,'action'=>'cancel','reason'=>'no'],$sid);
+    verifyHttp(booking($id)['status']==='completed' && pendingRefundAmount($id)===0.0,'completed payment protected');
+    $receipt=request('booking_details.php?id='.$id,null,$sid);
+    verifyHttp($receipt['status']===200 && str_contains($receipt['body'],'Itemized bill') && str_contains($receipt['body'],'COMPLETED') && !str_contains($receipt['body'],'Cancel reservation</button>'),'completed receipt and no cancel button');
+    verifyHttp(request('payhere_notify.php',[])['status']===400,'malformed gateway HTTP request rejected');
+    verifyHttp(request('cli/check_integrations.php')['status']===404 && request('tests/http_booking_test.php')['status']===404,'private scripts blocked');
+    echo "Authenticated HTTP reservation, activities, price integrity, access controls, checkout and receipt tests passed.\n";
+} finally {
+    foreach($ids as $id) {
+        $pdo->prepare('DELETE FROM hms_audit WHERE booking_id=?')->execute([$id]);
+        $pdo->prepare('DELETE FROM hms_notifications WHERE booking_id=?')->execute([$id]);
+        $pdo->prepare('DELETE r FROM hms_refunds r JOIN hms_payments p ON p.id=r.payment_id WHERE p.booking_id=?')->execute([$id]);
+        $pdo->prepare('DELETE FROM hms_payments WHERE booking_id=?')->execute([$id]);
+        $pdo->prepare('DELETE FROM hms_booking_services WHERE booking_id=?')->execute([$id]);
+        $pdo->prepare('DELETE FROM hms_bookings WHERE id=?')->execute([$id]);
+    }
+    foreach($users as $uid)$pdo->prepare('DELETE FROM hms_users WHERE id=?')->execute([$uid]);
+    foreach($sessions as [$sid,$csrf])@unlink(getenv('HOTEL_TEST_SESSION_DIR').'/sess_'.$sid);
+}

@@ -196,6 +196,9 @@ function sendEmail(string $recipient,string $subject,string $body,?int $bookingI
     logNotice($bookingId,'email',$event,$recipient,$ok,$reason);
     return $ok;
 }
+function smsReady(): bool {
+    return (bool)(cfg('twilio_sid') && cfg('twilio_token') && cfg('twilio_from') && function_exists('curl_init'));
+}
 function sendSms(string $recipient,string $message,?int $bookingId=null,string $event='booking'): bool {
     $ok=false;$reason='';
     try {
@@ -219,7 +222,7 @@ function bookingExtras(int $id): array {
 }
 function pendingRefundAmount(int $id): float {
     global $pdo;
-    $q=$pdo->prepare("SELECT COALESCE(SUM(r.amount),0) FROM hms_refunds r JOIN hms_payments p ON r.payment_id=p.id WHERE p.booking_id=? AND r.status IN ('pending','processing')");
+    $q=$pdo->prepare("SELECT COALESCE(SUM(r.amount),0) FROM hms_refunds r JOIN hms_payments p ON r.payment_id=p.id WHERE p.booking_id=? AND r.status IN ('pending','processing') AND p.status<>'chargeback_review'");
     $q->execute([$id]);return round((float)$q->fetchColumn(),2);
 }
 function netPaidAmount(int $id): float {
@@ -249,7 +252,7 @@ function confirmReceptionLocked(array $b): void {
     $pdo->prepare("UPDATE hms_bookings SET status='confirmed',hold_expires_at=NULL,confirmed_at=UTC_TIMESTAMP() WHERE id=?")->execute([(int)$b['id']]);
 }
 /** Transport acceptance is not final inbox/handset delivery. Each channel retries independently. */
-function bookingNotice(int $id,string $event='confirmed',bool $resend=false): void {
+function bookingNotice(int $id,string $event='confirmed',bool $resend=false,array $channels=['email','sms']): void {
     global $pdo;
     $lock='hotel-notice-'.$id.'-'.$event;
     $q=$pdo->prepare('SELECT GET_LOCK(?,0)');$q->execute([$lock]);
@@ -259,17 +262,59 @@ function bookingNotice(int $id,string $event='confirmed',bool $resend=false): vo
         $msg=bookingMessage($b,$event);
         $q=$pdo->prepare("SELECT channel FROM hms_notifications WHERE booking_id=? AND event_name=? AND status='sent'");
         $q->execute([$id,$event]);$accepted=$q->fetchAll(PDO::FETCH_COLUMN);
-        if ($resend || !in_array('email',$accepted,true)) {
+        if (in_array('email',$channels,true) && ($resend || !in_array('email',$accepted,true))) {
             try { sendEmail($b['guest_email'],'Hotel booking '.$event.' - '.$b['reference'],$msg,$id,$event); }
             catch(Throwable $e) { error_log('Booking email notice logging failed: '.$e->getMessage()); }
         }
-        if ($b['guest_phone']!=='' && ($resend || !in_array('sms',$accepted,true))) {
+        if (in_array('sms',$channels,true) && $b['guest_phone']!=='' && ($resend || !in_array('sms',$accepted,true))) {
             try { sendSms($b['guest_phone'],$msg,$id,$event); }
             catch(Throwable $e) { error_log('Booking SMS notice logging failed: '.$e->getMessage()); }
         }
     } finally {
         $q=$pdo->prepare('SELECT RELEASE_LOCK(?)');$q->execute([$lock]);
     }
+}
+/**
+ * Recover a missed or failed current-state notice using existing booking and notification rows.
+ * No duplicate sending after provider acceptance, no stale confirmations after cancellation.
+ * Bounded to three logged attempts per channel and at least 15 minutes between attempts.
+ * Only scan recent bookings; manual retry/resend remains available for older bookings.
+ */
+function retryBookingNotices(int $limit=20): int {
+    global $pdo;
+    $limit=max(1,min(100,$limit));
+    $channels=[];
+    if (mailReady()) $channels[]='email';
+    if (smsReady()) $channels[]='sms';
+    if (!$channels) return 0;
+    $q=$pdo->query("SELECT GET_LOCK('hotel-notice-retry-worker',0)");
+    if ((int)$q->fetchColumn()!==1) return 0;
+    $attempts=0;
+    try {
+        foreach($channels as $channel) {
+            if ($attempts >= $limit) break;
+            $remaining=$limit-$attempts;
+            $recipient=$channel==='email'?'b.guest_email':'b.guest_phone';
+            $sql="SELECT b.id,b.status
+                FROM hms_bookings b
+                WHERE b.status IN ('confirmed','cancelled','completed')
+                  AND $recipient <> ''
+                  AND CASE b.status WHEN 'confirmed' THEN b.confirmed_at WHEN 'cancelled' THEN b.cancelled_at ELSE b.checked_out_at END >= UTC_TIMESTAMP()-INTERVAL 7 DAY
+                  AND NOT EXISTS (SELECT 1 FROM hms_notifications n WHERE n.booking_id=b.id AND n.event_name=b.status AND n.channel=? AND n.status='sent')
+                  AND (SELECT COUNT(*) FROM hms_notifications n WHERE n.booking_id=b.id AND n.event_name=b.status AND n.channel=?) < 3
+                  AND NOT EXISTS (SELECT 1 FROM hms_notifications n WHERE n.booking_id=b.id AND n.event_name=b.status AND n.channel=? AND n.created_at>UTC_TIMESTAMP()-INTERVAL 15 MINUTE)
+                ORDER BY b.id DESC LIMIT ".$remaining;
+            $q=$pdo->prepare($sql);$q->execute([$channel,$channel,$channel]);$rows=$q->fetchAll();
+            foreach($rows as $row) {
+                try { bookingNotice((int)$row['id'],$row['status'],false,[$channel]); }
+                catch(Throwable $e) { error_log('Notification retry failed: '.$e->getMessage()); }
+                $attempts++;
+            }
+        }
+    } finally {
+        $pdo->query("SELECT RELEASE_LOCK('hotel-notice-retry-worker')");
+    }
+    return $attempts;
 }
 function roomImage(array $room): string {
     // Photo-style AI-generated sample images, NOT photographs of real hotel rooms.
@@ -295,4 +340,65 @@ function roomImage(array $room): string {
     }
     $image = $category[$type] ?? 'guest-room.jpg';
     return is_file(__DIR__.'/image/'.$image) ? 'image/'.rawurlencode($image) : 'image/hotel1photo.webp';
+}
+
+/**
+ * Process a signed gateway callback with transaction locks and idempotent receipt state.
+ * Returns an HTTP status and optional confirmation event for the caller to deliver after commit.
+ */
+function processPayHereNotification(array $data): array {
+    global $pdo;
+    $reply=static fn(int $http,string $message,?int $confirmedId=null):array=>['http'=>$http,'message'=>$message,'confirmed_id'=>$confirmedId];
+    foreach(['merchant_id','order_id','payhere_amount','payhere_currency','status_code','md5sig'] as $key) {
+        if (!isset($data[$key]) || !is_scalar($data[$key])) return $reply(400,'Malformed callback');
+    }
+    $merchant=(string)$data['merchant_id'];$order=(string)$data['order_id'];$rawAmount=(string)$data['payhere_amount'];
+    $currency=(string)$data['payhere_currency'];$status=(string)$data['status_code'];$signature=(string)$data['md5sig'];
+    $secret=(string)cfg('payhere_merchant_secret');
+    if (!$secret || !cfg('payhere_merchant_id') || !preg_match('/^[a-fA-F0-9]{32}$/D',$signature) ||
+        !hash_equals((string)cfg('payhere_merchant_id'),$merchant) ||
+        !hash_equals(payhereCallbackSignature($merchant,$order,$rawAmount,$currency,$status,$secret),strtoupper($signature))) return $reply(403,'Invalid signature');
+    if (!preg_match('/^[0-9]{1,9}(?:\.[0-9]{1,2})?$/D',$rawAmount) || $currency!=='LKR' || (float)$rawAmount<=0 ||
+        !in_array($status,['2','0','-1','-2','-3'],true)) return $reply(400,'Invalid payment notification');
+    if ($order==='' || strlen($order)>120) return $reply(400,'Invalid order');
+    $q=$pdo->prepare("SELECT booking_id FROM hms_payments WHERE order_reference=? AND method='payhere'");$q->execute([$order]);$bookingId=(int)$q->fetchColumn();
+    if (!$bookingId) return $reply(404,'Unknown order');
+    $pdo->beginTransaction();
+    try {
+        $q=$pdo->prepare('SELECT * FROM hms_bookings WHERE id=? FOR UPDATE');$q->execute([$bookingId]);$b=$q->fetch();
+        $q=$pdo->prepare("SELECT * FROM hms_payments WHERE booking_id=? AND order_reference=? AND method='payhere' FOR UPDATE");$q->execute([$bookingId,$order]);$p=$q->fetch();
+        if (!$b || !$p || number_format((float)$rawAmount,2,'.','')!==number_format((float)$p['amount'],2,'.','') || $p['currency']!==$currency) {
+            $pdo->rollBack();return $reply(400,'Payment amount mismatch');
+        }
+        if ($status==='-3' && in_array($p['status'],['paid','reconciliation_required','refund_pending','refunded'],true)) {
+            // Block manual refund recording for disputed receipts, including late payments.
+            $pdo->prepare("UPDATE hms_payments SET status='chargeback_review' WHERE id=?")->execute([$p['id']]);
+            $pdo->commit();return $reply(200,'Chargeback flagged for manual review');
+        }
+        if (in_array($p['status'],['paid','reconciliation_required','chargeback_review','refund_pending','refunded'],true)) {
+            $pdo->commit();return $reply(200,'Already processed');
+        }
+        $confirmedId=null;
+        if ($status==='2') {
+            $paymentId=is_scalar($data['payment_id']??null)?trim((string)$data['payment_id']):'';
+            if ($paymentId==='' || strlen($paymentId)>120) {$pdo->rollBack();return $reply(400,'Provider payment reference missing or invalid');}
+            $alreadyPaid=netPaidAmount($bookingId);
+            $bill=(float)($p['phase']==='checkout'?$b['final_total']:$b['total_amount']);
+            $disposition=paymentDisposition($p['phase'],$b['status'],$b['hold_expires_at'],(int)round((float)$p['amount']*100),(int)round(($bill-$alreadyPaid)*100),time());
+            $newStatus=$disposition==='reconciliation_required'?'reconciliation_required':'paid';
+            $pdo->prepare('UPDATE hms_payments SET status=?,provider_payment_id=?,paid_at=UTC_TIMESTAMP() WHERE id=?')->execute([$newStatus,$paymentId,$p['id']]);
+            if ($disposition==='confirm_booking') {
+                $pdo->prepare("UPDATE hms_bookings SET status='confirmed',hold_expires_at=NULL,confirmed_at=UTC_TIMESTAMP() WHERE id=?")->execute([$bookingId]);
+                $confirmedId=$bookingId;
+            } elseif ($disposition==='reconciliation_required' && (in_array($b['status'],['cancelled','expired'],true) ||
+                ($b['status']==='held' && !canConfirmAtReception($b,time())))) {
+                // Verified receipt for a definitively cancelled/expired hold: request review/refund, never issue money here.
+                $pdo->prepare("INSERT IGNORE INTO hms_refunds(payment_id,amount,status) VALUES(?,?,'pending')")->execute([$p['id'],$p['amount']]);
+                if ($b['status']==='held') $pdo->prepare("UPDATE hms_bookings SET status='expired',hold_expires_at=NULL WHERE id=?")->execute([$bookingId]);
+            }
+        } elseif (in_array($status,['-1','-2','-3'],true)) {
+            $pdo->prepare("UPDATE hms_payments SET status='failed' WHERE id=?")->execute([$p['id']]);
+        }
+        $pdo->commit();return $reply(200,'OK',$confirmedId);
+    } catch(Throwable $e) {if($pdo->inTransaction())$pdo->rollBack();throw $e;}
 }

@@ -13,6 +13,9 @@ jobs:
           MARIADB_PASSWORD: ci-db
         ports: ['3306:3306']
         options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=30
+      mailpit:
+        image: axllent/mailpit:v1.27
+        ports: ['1025:1025', '8025:8025']
     env:
       HOTEL_DB_HOST: 127.0.0.1
       HOTEL_DB_NAME: hotel_db
@@ -20,6 +23,14 @@ jobs:
       HOTEL_DB_PASS: ci-db
       HOTEL_JWT_SECRET: ci-only-not-a-production-secret-0123456789
       HOTEL_BASE_URL: http://127.0.0.1:8080
+      HOTEL_CI_TEST: '1'
+      HOTEL_MAIL_HOST: 127.0.0.1
+      HOTEL_MAIL_PORT: '1025'
+      HOTEL_MAIL_FROM: ci@example.invalid
+      HOTEL_MAIL_AUTH: 'false'
+      HOTEL_MAIL_ENCRYPTION: none
+      HOTEL_PAYHERE_MERCHANT_ID: ci-merchant-not-real
+      HOTEL_PAYHERE_MERCHANT_SECRET: ci-only-signature-not-real
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
@@ -36,7 +47,13 @@ jobs:
           HOTEL_COVERAGE_FILE=/tmp/db-coverage.json XDEBUG_MODE=coverage php -d auto_prepend_file=tests/coverage_bootstrap.php tests/db_test.php
           HOTEL_COVERAGE_FILE=/tmp/lifecycle-coverage.json XDEBUG_MODE=coverage php -d auto_prepend_file=tests/coverage_bootstrap.php tests/booking_lifecycle_test.php
       - run: |
-          php tests/coverage_report.php /tmp/domain-coverage.json /tmp/db-coverage.json /tmp/lifecycle-coverage.json > coverage.txt
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8025/api/v1/messages >/dev/null; then break; fi
+            sleep 1
+          done
+          HOTEL_COVERAGE_FILE=/tmp/recovery-coverage.json XDEBUG_MODE=coverage php -d auto_prepend_file=tests/coverage_bootstrap.php tests/integration_recovery_test.php
+      - run: |
+          php tests/coverage_report.php /tmp/domain-coverage.json /tmp/db-coverage.json /tmp/lifecycle-coverage.json /tmp/recovery-coverage.json > coverage.txt
           cat coverage.txt >> "$GITHUB_STEP_SUMMARY"
           cat coverage.txt
       - uses: actions/upload-artifact@v4
@@ -44,8 +61,11 @@ jobs:
           name: php-core-line-coverage
           path: coverage.txt
       - run: |
-          php -S 127.0.0.1:8080 router.php >/tmp/hotel.log 2>&1 &
+          mkdir -p /tmp/hotel-ci-sessions
+          export HOTEL_TEST_SESSION_DIR=/tmp/hotel-ci-sessions
+          php -d session.save_path="$HOTEL_TEST_SESSION_DIR" -S 127.0.0.1:8080 router.php >/tmp/hotel.log 2>&1 &
           sleep 2
           for page in index.php rooms.php activities.php contact.php login.php signup.php; do
             curl -fsS "http://127.0.0.1:8080/$page" | grep -q 'Green Leaf Grand'
           done
+          php tests/http_booking_test.php
