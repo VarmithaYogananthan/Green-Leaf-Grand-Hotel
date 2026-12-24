@@ -36,6 +36,13 @@ if (is_file($configFile)) {
         'mail_from'=>(string)getenv('HOTEL_MAIL_FROM'),
         'mail_auth'=>getenv('HOTEL_MAIL_AUTH') !== 'false',
         'mail_encryption'=>getenv('HOTEL_MAIL_ENCRYPTION') ?: 'tls',
+        'mail_timeout'=>(int)(getenv('HOTEL_MAIL_TIMEOUT') ?: 12),
+        'allow_pay_at_reception'=>getenv('HOTEL_ALLOW_PAY_AT_RECEPTION') !== 'false',
+        'check_in_time'=>getenv('HOTEL_CHECK_IN_TIME') ?: '14:00', 'check_out_time'=>getenv('HOTEL_CHECK_OUT_TIME') ?: '11:00',
+        'payhere_merchant_id'=>(string)getenv('HOTEL_PAYHERE_MERCHANT_ID'),
+        'payhere_merchant_secret'=>(string)getenv('HOTEL_PAYHERE_MERCHANT_SECRET'),
+        'payhere_sandbox'=>getenv('HOTEL_PAYHERE_SANDBOX') !== 'false',
+        'twilio_sid'=>(string)getenv('HOTEL_TWILIO_SID'), 'twilio_token'=>(string)getenv('HOTEL_TWILIO_TOKEN'), 'twilio_from'=>(string)getenv('HOTEL_TWILIO_FROM'),
     ];
 } else {
     http_response_code(503);

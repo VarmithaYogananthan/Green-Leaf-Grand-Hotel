@@ -27,7 +27,7 @@ CREATE TABLE hms_channel_rates (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 INSERT INTO hms_channel_rates(channel) VALUES ('website'),('phone'),('walkin'),('third_party');
 INSERT INTO hms_services(code,name) VALUES
- ('parking','Parking'),('spa','Spa'),('gym','Gym'),('breakfast','Breakfast'),('lunch','Lunch'),('dinner','Dinner');
+ ('pool','Swimming Pool'),('parking','Parking'),('spa','Spa'),('gym','Gym'),('breakfast','Breakfast'),('lunch','Lunch'),('dinner','Dinner');
 CREATE TABLE hms_bookings (
  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, reference VARCHAR(40) NOT NULL UNIQUE,
  user_id BIGINT UNSIGNED NULL, room_id BIGINT UNSIGNED NOT NULL,

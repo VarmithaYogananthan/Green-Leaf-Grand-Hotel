@@ -3,7 +3,7 @@ declare(strict_types=1);
 require __DIR__.'/config.php';
 $user=requireCustomer();
 $flow=$_SESSION['booking_flow']??null;
-if (!$flow || !($room=activeRoom((int)$flow['room_id']))) redirect('rooms.php');
+if (!$flow || (int)($flow['user_id']??0)!==(int)$user['id'] || !($room=activeRoom((int)$flow['room_id']))) redirect('rooms.php');
 try {
     $nights=validateDates($flow['check_in'],$flow['check_out']);
     if ((int)$flow['guests']<1 || (int)$flow['guests']>(int)$room['max_guests']) {
@@ -12,15 +12,10 @@ try {
 } catch (DomainException $e) {
     flash($e->getMessage(),'error'); redirect('booking.php?room_id='.(int)$room['id']);
 }
-$codes=array_values(array_filter(['parking','spa','gym','breakfast','lunch','dinner'],fn($code)=>!empty($flow[$code])));
-$services=[];
-if ($codes) {
-    $q=$pdo->prepare('SELECT * FROM hms_services WHERE is_active=1 AND code IN ('.implode(',',array_fill(0,count($codes),'?')).')');
-    $q->execute($codes); $services=$q->fetchAll();
-    if (count($codes)!==count($services)) {
-        flash('A selected service is no longer available. Please choose your options again.','error');
-        redirect('parking.php');
-    }
+try {
+    $services=servicesForIds((array)($flow['services']??[]));
+} catch (DomainException $e) {
+    flash($e->getMessage(),'error'); redirect('booking_activities.php');
 }
 $discount=(float)($pdo->query("SELECT discount_percent FROM hms_channel_rates WHERE channel='website'")->fetchColumn()?:0);
 $roomTotal=channelPrice((float)$room['price_per_night'],$nights,$discount);
@@ -55,14 +50,12 @@ uiHeader('Booking Summary');
 
     <div class="flow-progress">
         <span>1 Room ✓</span>
-        <span>2 Parking ✓</span>
-        <span>3 Spa ✓</span>
-        <span>4 Gym ✓</span>
-        <span>5 Food ✓</span>
-        <span class="active">6 Payment</span>
+        <span>2 Activities ✓</span>
+        <span class="active">3 Review &amp; payment</span>
     </div>
 
     <div class="summary-card">
+        <p><a href="booking_activities.php">← Edit activities</a></p>
 
         <span class="step-label">
             FINAL STEP
@@ -161,7 +154,7 @@ uiHeader('Booking Summary');
             <input type="hidden" name="quoted_total" value="<?= h(number_format($total,2,'.','')) ?>">
 
             <button class="next-button">
-                Hold room for 30 minutes →
+                Continue to payment options →
             </button>
 
         </form>

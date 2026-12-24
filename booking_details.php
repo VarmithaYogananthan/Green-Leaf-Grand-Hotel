@@ -1,11 +1,63 @@
-<?php require __DIR__.'/config.php';expireDueHolds(100);$b=viewBooking((int)($_GET['id']??0));$paid=paidAmount((int)$b['id']);$refund=refundAmount((int)$b['id']);$final=(float)($b['final_total']??$b['total_amount']);$due=checkoutDue($final,$paid-$refund);
-$q=$pdo->prepare('SELECT s.name,bs.quantity,bs.line_total FROM hms_booking_services bs JOIN hms_services s ON s.id=bs.service_id WHERE bs.booking_id=?');$q->execute([$b['id']]);$extras=$q->fetchAll();
-$q=$pdo->prepare('SELECT phase,method,status,amount,created_at FROM hms_payments WHERE booking_id=? ORDER BY id DESC');$q->execute([$b['id']]);$payments=$q->fetchAll();
-uiHeader('Booking '.$b['reference']);?>
-<section class="panel"><h1>Reservation <?=h($b['reference'])?></h1><p><span class="tag"><?=h(strtoupper($b['status']))?></span> · <?=h($b['source'])?></p><div class="fields"><p><strong>Room:</strong><br><?=h($b['room_name'])?> (<?=h($b['room_number'])?>)</p><p><strong>Stay:</strong><br><?=h($b['check_in'])?> to <?=h($b['check_out'])?></p><p><strong>Guests:</strong><br><?=(int)$b['guests']?></p><p><strong>Guest:</strong><br><?=h($b['guest_name'])?></p></div><h3>Price summary</h3><p>Room: <?=money($b['room_amount'])?> · Booked extras: <?=money($b['extras_amount'])?></p><?php foreach($extras as $e):?><p class="small">+ <?=h($e['name'])?> (×<?=(int)$e['quantity']?>): <?=money($e['line_total'])?></p><?php endforeach;?><p>Reservation total: <strong><?=money($b['total_amount'])?></strong></p><?php if($b['final_total']!==null):?><p>Final bill: <strong><?=money($b['final_total'])?></strong></p><?php endif;?><p>Payments received: <?=money($paid)?><?php if($refund>0):?> · Refunded: <?=money($refund)?><?php endif;?></p><?php if(in_array($b['status'],['cancelled','expired'],true)):?><h2>No further charges for this cancelled or expired reservation.</h2><?php else:?><h2>Remaining due: <?=money($due)?></h2><?php endif;?>
-<?php if($b['status']==='held'):?><div class="alert" id="timerbox">Hold ends: <?=h($b['hold_expires_at'])?> UTC. <strong id="timer">Calculating…</strong></div><p>Your booking is NOT confirmed until the PayHere payment notification is verified. The payment screen may remain open after your hold expires; delayed payment requires hotel reconciliation.</p><a class="btn" href="payment.php?id=<?=(int)$b['id']?>">Pay now / confirm room</a><script>const end=<?=json_encode(gmdate('Y-m-d\TH:i:s\Z',strtotime($b['hold_expires_at'])))?>;function tick(){let sec=Math.max(0,Math.ceil((Date.parse(end)-Date.now())/1000));document.getElementById('timer').textContent=sec?Math.floor(sec/60)+'m '+sec%60+'s left':'Hold expired: refresh status';}tick();setInterval(tick,1000);</script>
-<?php elseif($b['status']==='checkout_pending' && $due>0):?><a class="btn" href="payment.php?id=<?=(int)$b['id']?>">Pay remaining bill</a><?php endif;?>
-<?php if($b['status']==='completed' && $b['user_id']!==null && guest()['id']==$b['user_id']):?><a class="btn" href="review.php?id=<?=(int)$b['id']?>">Review this room</a> · <a class="btn" href="hotel_review.php?id=<?=(int)$b['id']?>">Review hotel overall</a><?php endif;?>
-<h3>Payment history</h3><div class="table-scroll"><table><tr><th>Phase</th><th>Method</th><th>Amount</th><th>Status</th></tr><?php foreach($payments as $p):?><tr><td><?=h($p['phase'])?></td><td><?=h($p['method'])?></td><td><?=money($p['amount'])?></td><td><?=h($p['status'])?></td></tr><?php endforeach;?></table></div>
-<p class="small">Your browser returning from PayHere is not confirmation. Refresh this page after the provider callback arrives.</p></section>
-<?php uiFooter(); ?>
+<?php
+declare(strict_types=1);
+require __DIR__.'/config.php';
+expireDueHolds(100);
+$b=viewBooking((int)($_GET['id']??0));$id=(int)$b['id'];$u=guest();
+$cancelled=in_array($b['status'],['cancelled','expired'],true);
+$paid=paidAmount($id);$netPaid=netPaidAmount($id);$refunded=refundAmount($id);$pending=pendingRefundAmount($id);
+$original=(float)$b['total_amount'];$final=$cancelled?0:(float)($b['final_total']??$original);
+$due=$cancelled?0:checkoutDue($final,$netPaid);
+$extras=bookingExtras($id);
+$q=$pdo->prepare('SELECT phase,method,status,amount,created_at FROM hms_payments WHERE booking_id=? ORDER BY id DESC');$q->execute([$id]);$payments=$q->fetchAll();
+$q=$pdo->prepare('SELECT r.amount,r.status,r.provider_reference FROM hms_refunds r JOIN hms_payments p ON p.id=r.payment_id WHERE p.booking_id=? ORDER BY r.id DESC');$q->execute([$id]);$refunds=$q->fetchAll();
+$q=$pdo->prepare('SELECT channel,status,created_at FROM hms_notifications WHERE booking_id=? AND event_name=? ORDER BY id DESC');
+$q->execute([$id,$b['status']]);$notices=[];foreach($q->fetchAll() as $n) if (!isset($notices[$n['channel']])) $notices[$n['channel']]=$n;
+uiHeader('Booking '.$b['reference']);
+?>
+<section class="panel">
+    <h1>Reservation <?=h($b['reference'])?></h1><p><span class="tag"><?=h(strtoupper(str_replace('_',' ',$b['status'])))?></span></p>
+    <div class="fields">
+        <p><strong>Room</strong><br><?=h($b['room_name'])?> (<?=h($b['room_number'])?>)</p>
+        <p><strong>Guest</strong><br><?=h($b['guest_name'])?> · <?=(int)$b['guests']?> guest(s)</p>
+        <p><strong>Booked at</strong><br><?=h(hotelLocalTime($b['created_at']))?></p>
+        <p><strong>Confirmed at</strong><br><?=h(hotelLocalTime($b['confirmed_at']))?></p>
+        <p><strong>Check-in</strong><br><?=h($b['check_in'].' '.cfg('check_in_time','14:00'))?> SLST</p>
+        <p><strong>Check-out</strong><br><?=h($b['check_out'].' '.cfg('check_out_time','11:00'))?> SLST</p>
+    </div>
+    <h2>Itemized bill</h2>
+    <div class="table-scroll"><table><thead><tr><th>Item</th><th>Amount</th></tr></thead><tbody>
+        <tr><td>Room charge</td><td><?=money($b['room_amount'])?></td></tr>
+        <?php foreach($extras as $e):?><tr><td><?=h($e['name'])?> ×<?=(int)$e['quantity']?></td><td><?=money($e['line_total'])?></td></tr><?php endforeach;?>
+        <?php if (!$extras):?><tr><td>No extra activities</td><td><?=money(0)?></td></tr><?php endif;?>
+        <?php if($cancelled):?><tr><td>Cancellation adjustment</td><td>-<?=money($original)?></td></tr><?php endif;?>
+        <tr><th>Total bill</th><th><?=money($final)?></th></tr>
+        <tr><td>Payments received</td><td><?=money($paid)?></td></tr>
+        <tr><td>Refund requested</td><td><?=money($pending)?></td></tr>
+        <tr><td>Actually refunded</td><td><?=money($refunded)?></td></tr>
+        <tr><th>Balance due</th><th><?=money($due)?></th></tr>
+    </tbody></table></div>
+    <?php if($cancelled):?><p>No further charges. Refunds are marked complete only when the hotel records the actual refund.</p><?php endif;?>
+    <?php if($b['status']==='held'):?>
+        <p>Hold ends <?=h(hotelLocalTime($b['hold_expires_at']))?>. Confirm with verified online/card payment or choose pay at reception if available.</p>
+        <a class="btn" href="payment.php?id=<?=$id?>">Choose payment method</a>
+    <?php elseif($b['status']==='checkout_pending' && $due>0):?><a class="btn" href="payment.php?id=<?=$id?>">Pay remaining balance</a>
+    <?php elseif($b['status']==='confirmed' && $due>0):?><p>Booking confirmed. Pay the outstanding bill at reception or when checkout opens.</p><?php endif;?>
+    <?php if(canCancelBooking($b) && $u['role']==='customer' && (int)$u['id']===(int)$b['user_id']):?>
+        <form method="post" action="customer_booking_action.php" onsubmit="return confirm('Cancel this booking? The room will be released and collected money will be queued for refund.')">
+            <?=csrfInput()?><input type="hidden" name="action" value="cancel"><input type="hidden" name="booking_id" value="<?=$id?>">
+            <label>Cancellation reason<input name="reason" maxlength="255" required placeholder="Reason for cancellation"></label><button class="muted">Cancel reservation</button>
+        </form>
+    <?php endif;?>
+    <?php if($b['status']==='completed' && (int)$b['user_id']===(int)$u['id']):?><p><a class="btn" href="review.php?id=<?=$id?>">Review this room</a> <a class="btn" href="hotel_review.php?id=<?=$id?>">Review hotel</a></p><?php endif;?>
+    <h3>Payment history</h3>
+    <div class="table-scroll"><table><tr><th>Phase</th><th>Method</th><th>Amount</th><th>Status</th></tr><?php foreach($payments as $p):?><tr><td><?=h($p['phase'])?></td><td><?=h($p['method'])?></td><td><?=money($p['amount'])?></td><td><?=h($p['status'])?></td></tr><?php endforeach;?></table></div>
+    <?php if(!$payments):?><p>No payment has been collected yet.</p><?php endif;?>
+    <?php if($refunds):?><h3>Refund history</h3><div class="table-scroll"><table><tr><th>Amount</th><th>Status</th><th>Refund reference</th></tr><?php foreach($refunds as $r):?><tr><td><?=money($r['amount'])?></td><td><?=h($r['status'])?></td><td><?=h($r['provider_reference']??'—')?></td></tr><?php endforeach;?></table></div><?php endif;?>
+    <?php if(in_array($b['status'],['confirmed','cancelled','completed'],true)):?>
+        <h3>Email &amp; SMS</h3>
+        <?php foreach(['email'=>'Email','sms'=>'SMS'] as $channel=>$label):?><p><?=h($label)?>: <?=isset($notices[$channel])?($notices[$channel]['status']==='sent'?'Accepted by provider (delivery not verified)':'Failed — contact reception for retry'):'Not sent yet — contact reception'?></p><?php endforeach;?>
+    <?php endif;?>
+    <p class="small">Returning from PayHere is not proof of payment. Refresh this page after the verified callback.</p>
+    <button type="button" class="muted" onclick="window.print()">Print reservation / bill</button>
+</section>
+<?php uiFooter();?>

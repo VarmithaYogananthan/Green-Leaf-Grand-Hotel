@@ -222,3 +222,56 @@ function paymentDisposition(
 
     return 'reconciliation_required';
 }
+
+
+/** Only reservations that have never been occupied may be cancelled. */
+function canCancelBooking(array $booking): bool {
+    return in_array($booking['status'] ?? '', ['held','confirmed'], true)
+        && empty($booking['checked_in_at']) && empty($booking['checked_out_at']);
+}
+
+/** An unpaid room hold can be confirmed for payment at reception. */
+function canConfirmAtReception(array $booking, int $now): bool {
+    return ($booking['status'] ?? '') === 'held'
+        && !empty($booking['hold_expires_at'])
+        && strtotime($booking['hold_expires_at'].' UTC') > $now;
+}
+
+function hotelLocalTime(?string $utc): string {
+    if (!$utc) return 'Not recorded';
+    return (new DateTimeImmutable($utc, new DateTimeZone('UTC')))
+        ->setTimezone(new DateTimeZone('Asia/Colombo'))->format('d M Y, h:i A').' SLST';
+}
+
+/** Shared notification/receipt text; amounts are calculated on the server. */
+function reservationMessage(array $b, array $extras, string $event, float $paid, float $refunded, float $pendingRefund,
+    string $arrival='14:00', string $departure='11:00'): string {
+    $total=(float)($b['final_total'] ?? $b['total_amount']);
+    $cancelled=in_array($b['status'],['cancelled','expired'],true);
+    $lines=[
+        'Green Leaf Grand - Booking '.strtoupper($event),
+        'Reference: '.$b['reference'],
+        'Room: '.$b['room_number'].' - '.$b['room_name'],
+        'Booked: '.hotelLocalTime($b['created_at'] ?? null),
+        'Confirmed: '.hotelLocalTime($b['confirmed_at'] ?? null),
+        'Check-in: '.$b['check_in'].' '.$arrival.' SLST',
+        'Check-out: '.$b['check_out'].' '.$departure.' SLST',
+        'Guests: '.$b['guests'],
+        'Room charge: '.money($b['room_amount']),
+        'Activities:'
+    ];
+    if (!$extras) $lines[]='None';
+    foreach ($extras as $extra) $lines[]=$extra['name'].' x'.$extra['quantity'].': '.money($extra['line_total']);
+    if ($cancelled) {
+        $lines[]='Original reservation: '.money($b['total_amount']);
+        $lines[]='Cancellation adjustment: -'.money($b['total_amount']);
+    }
+    $lines[]='Total bill: '.money($cancelled?0:$total);
+    $lines[]='Net paid: '.money($paid);
+    $lines[]='Refunded: '.money($refunded);
+    $lines[]='Refund pending: '.money($pendingRefund);
+    $lines[]='Balance due: '.money($cancelled?0:checkoutDue($total,$paid));
+    if ($cancelled) $lines[]='Cancelled - no further charges. Refunds require actual provider/reception confirmation.';
+    elseif ($paid < $total) $lines[]='Pay remaining balance at reception or on the secure checkout page.';
+    return implode("\n",$lines);
+}

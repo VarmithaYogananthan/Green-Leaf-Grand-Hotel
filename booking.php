@@ -29,6 +29,8 @@ if (!$room) {
 }
 
 $error = '';
+$previous=$_SESSION['booking_flow']??[];
+if ((int)($previous['room_id']??0)!==$roomId || (int)($previous['user_id']??0)!==(int)$user['id']) $previous=[];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
@@ -57,16 +59,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'check_out'  => $checkOut,
             'guests'     => $guests,
 
-            // Extras start empty.
-            'parking'    => false,
-            'spa'        => false,
-            'gym'        => false,
-            'breakfast'  => false,
-            'lunch'      => false,
-            'dinner'     => false
+            'services'   => ((int)($_SESSION['booking_flow']['room_id']??0)===$roomId && (int)($_SESSION['booking_flow']['user_id']??0)===(int)$user['id']) ? ($_SESSION['booking_flow']['services']??[]) : [],
+            'user_id'    => (int)$user['id']
         ];
 
-        redirect('parking.php');
+        redirect('booking_activities.php');
     }
 }
 
@@ -79,11 +76,8 @@ uiHeader('Book Room');
 
     <div class="flow-progress">
         <span class="active">1 Room</span>
-        <span>2 Parking</span>
-        <span>3 Spa</span>
-        <span>4 Gym</span>
-        <span>5 Food</span>
-        <span>6 Payment</span>
+        <span>2 Activities</span>
+        <span>3 Review &amp; payment</span>
     </div>
 
     <div class="flow-card">
@@ -125,7 +119,7 @@ uiHeader('Book Room');
                         name="check_in"
                         min="<?= (new DateTimeImmutable('today',new DateTimeZone('Asia/Colombo')))->format('Y-m-d') ?>"
                         required
-                        value="<?= h($_POST['check_in'] ?? '') ?>"
+                        value="<?= h($_POST['check_in'] ?? $previous['check_in'] ?? '') ?>"
                     >
                 </div>
 
@@ -137,7 +131,7 @@ uiHeader('Book Room');
                         name="check_out"
                         min="<?= (new DateTimeImmutable('tomorrow',new DateTimeZone('Asia/Colombo')))->format('Y-m-d') ?>"
                         required
-                        value="<?= h($_POST['check_out'] ?? '') ?>"
+                        value="<?= h($_POST['check_out'] ?? $previous['check_out'] ?? '') ?>"
                     >
                 </div>
 
@@ -152,7 +146,7 @@ uiHeader('Book Room');
                     name="guests"
                     min="1"
                     max="<?= (int)$room['max_guests'] ?>"
-                    value="<?= (int)($_POST['guests'] ?? 1) ?>"
+                    value="<?= (int)($_POST['guests'] ?? $previous['guests'] ?? 1) ?>"
                     required
                 >
 
@@ -174,7 +168,7 @@ uiHeader('Book Room');
             </div>
 
             <button class="next-button">
-                Continue to Parking →
+                Choose activities →
             </button>
 
         </form>

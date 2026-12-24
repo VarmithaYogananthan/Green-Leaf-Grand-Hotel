@@ -2,6 +2,7 @@
 require __DIR__.'/config.php';$u=requireGuest();verifyCsrf();
 $merchant=(string)cfg('payhere_merchant_id');$secret=(string)cfg('payhere_merchant_secret');
 if (!$merchant || !$secret || !str_starts_with((string)cfg('base_url'),'https://')) errorPage('Gateway unavailable','Set an HTTPS public domain and PayHere credentials first.',503);
+$choice=input('payment_choice',10);if(!in_array($choice,['online','card'],true)) $choice='online';
 $address=input('address',160);$city=input('city',100);
 if(strlen($address)<5 || strlen($city)<2) errorPage('Billing details missing','Enter your real billing address and city.');
 $id=(int)($_POST['booking_id']??0);$b=viewBooking($id);
@@ -11,7 +12,7 @@ try {
     $held=$b && $b['status']==='held' && strtotime($b['hold_expires_at'])>time();
     $checkout=$b && $b['status']==='checkout_pending';
     if (!$held && !$checkout) throw new DomainException('Booking hold expired or payment not allowed.');
-    $total=(float)($checkout?$b['final_total']:$b['total_amount']);$due=checkoutDue($total,paidAmount($id));
+    $total=(float)($checkout?$b['final_total']:$b['total_amount']);$due=checkoutDue($total,netPaidAmount($id));
     if ($due<0.01) throw new DomainException('Nothing to pay.');
     $order='GLP-'.strtoupper(bin2hex(random_bytes(9)));
     $pdo->prepare("INSERT INTO hms_payments(booking_id,phase,method,amount,order_reference) VALUES(?,?,'payhere',?,?)")->execute([$id,$checkout?'checkout':'booking',number_format($due,2,'.',''),$order]);
@@ -24,4 +25,4 @@ $fields=['merchant_id'=>$merchant,'return_url'=>baseUrl('booking_details.php?id=
  'phone'=>$b['guest_phone'],'address'=>$address,'city'=>$city,'country'=>'Sri Lanka',
  'hash'=>payhereSignature($merchant,$order,$amount,'LKR',$secret)];
 $endpoint=cfg('payhere_sandbox',true)?'https://sandbox.payhere.lk/pay/checkout':'https://www.payhere.lk/pay/checkout';
-uiHeader('Continue to PayHere');echo '<section class="panel"><h1>Continue to PayHere</h1><p>You will enter card details only on PayHere. This page does not collect card numbers.</p><p>Payment: '.money($due).'</p><form method="post" action="'.h($endpoint).'">';foreach($fields as $k=>$v)echo '<input type="hidden" name="'.h($k).'" value="'.h((string)$v).'">';echo '<button>Go to secure payment</button></form></section>';uiFooter();
+uiHeader('Continue to PayHere');echo '<section class="panel"><h1>Continue to PayHere</h1><p>Preferred method: '.($choice==='card'?'Debit / credit card':'Online payment').'. Select the available method at the gateway.</p><p>You will enter card details only on PayHere. This page does not collect card numbers.</p><p>Payment: '.money($due).'</p><form method="post" action="'.h($endpoint).'">';foreach($fields as $k=>$v)echo '<input type="hidden" name="'.h($k).'" value="'.h((string)$v).'">';echo '<button>Go to secure payment</button></form></section>';uiFooter();
