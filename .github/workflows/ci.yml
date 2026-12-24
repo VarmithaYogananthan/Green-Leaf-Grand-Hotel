@@ -26,13 +26,23 @@ jobs:
         with:
           php-version: '8.3'
           extensions: pdo_mysql, curl
+          coverage: xdebug
       - run: composer install --no-interaction --prefer-dist
       - run: find . -path ./vendor -prune -o -name '*.php' -print0 | xargs -0 -n1 php -l
-      - run: php tests/domain_test.php
+      - run: HOTEL_COVERAGE_FILE=/tmp/domain-coverage.json XDEBUG_MODE=coverage php -d auto_prepend_file=tests/coverage_bootstrap.php tests/domain_test.php
       - run: |
           mysql -h 127.0.0.1 -u hotel -pci-db hotel_db < database/schema.sql
           mysql -h 127.0.0.1 -u hotel -pci-db hotel_db < database/demo.sql
-          php tests/db_test.php
+          HOTEL_COVERAGE_FILE=/tmp/db-coverage.json XDEBUG_MODE=coverage php -d auto_prepend_file=tests/coverage_bootstrap.php tests/db_test.php
+          HOTEL_COVERAGE_FILE=/tmp/lifecycle-coverage.json XDEBUG_MODE=coverage php -d auto_prepend_file=tests/coverage_bootstrap.php tests/booking_lifecycle_test.php
+      - run: |
+          php tests/coverage_report.php /tmp/domain-coverage.json /tmp/db-coverage.json /tmp/lifecycle-coverage.json > coverage.txt
+          cat coverage.txt >> "$GITHUB_STEP_SUMMARY"
+          cat coverage.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: php-core-line-coverage
+          path: coverage.txt
       - run: |
           php -S 127.0.0.1:8080 router.php >/tmp/hotel.log 2>&1 &
           sleep 2

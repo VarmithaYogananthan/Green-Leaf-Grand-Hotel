@@ -6,6 +6,8 @@ return [
     'base_url' => 'http://localhost/hotel',
     'jwt_secret' => '', // Generate with php -r "echo bin2hex(random_bytes(32)), PHP_EOL;"
     'hotel_name' => 'Green Leaf Grand',
+    'allow_pay_at_reception' => true,
+    'check_in_time' => '14:00', 'check_out_time' => '11:00', // Sri Lanka local time; set actual hotel policy.
     'mail_host' => '', 'mail_port' => 587, 'mail_user' => '', 'mail_pass' => '',
     'mail_from' => '', 'mail_from_name' => 'Green Leaf Grand',
     'mail_auth' => true, 'mail_encryption' => 'tls', 'mail_timeout' => 12,

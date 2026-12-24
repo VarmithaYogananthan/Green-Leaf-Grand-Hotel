@@ -1,5 +1,5 @@
 <?php
-require __DIR__.'/config.php';$admin=requireAdmin();verifyCsrf();$action=input('action',40);$bookingId=(int)($_POST['booking_id']??0);$notifyId=null;$notifyEvent='';
+require __DIR__.'/config.php';$admin=requireAdmin();verifyCsrf();$action=input('action',40);$bookingId=(int)($_POST['booking_id']??0);$notifyId=null;$notifyEvent='';$resendNotice=false;
 try {
  if ($action==='room_add') {
     $number=input('room_number',40);$name=input('room_name',160);$type=input('room_type',100);$description=input('description',2000);$price=(float)($_POST['price']??0);$capacity=(int)($_POST['capacity']??0);
@@ -15,6 +15,11 @@ try {
     audit((int)$admin['id'],null,'room_add',$number);flash('Room added.','success');
  } elseif($action==='room_toggle') {
     $room=(int)($_POST['room_id']??0);$pdo->prepare('UPDATE hms_rooms SET is_active=1-is_active WHERE id=?')->execute([$room]);audit((int)$admin['id'],null,'room_toggle',(string)$room);flash('Room visibility updated.','success');
+ } elseif($action==='service_add') {
+    $code=strtolower(input('code',40));$name=input('name',100);
+    if (!preg_match('/^[a-z][a-z0-9_]{0,39}$/D',$code) || $name==='') throw new DomainException('Enter a valid activity name and unique code.');
+    $pdo->prepare("INSERT INTO hms_services(code,name) VALUES(?,?)")->execute([$code,$name]);
+    audit((int)$admin['id'],null,'service_add',$code);flash('Activity created. Set a price and enable it below.','success');
  } elseif($action==='service_update') {
     $id=(int)($_POST['service_id']??0);$price=(float)($_POST['price']??-1);$unit=input('billing_unit',20);$enabled=isset($_POST['enabled'])?1:0;
     if($id<1||$price<0||$price>100000000||!in_array($unit,['per_booking','per_night'],true)||($enabled && $price<=0))throw new DomainException('Set a valid price before enabling a service.');
@@ -52,11 +57,7 @@ try {
         if($b['check_in'] > (new DateTimeImmutable('now',new DateTimeZone('Asia/Colombo')))->format('Y-m-d'))throw new DomainException('Cannot check in before the scheduled arrival date.');
         $pdo->prepare("UPDATE hms_bookings SET status='checked_in',checked_in_at=UTC_TIMESTAMP() WHERE id=?")->execute([$bookingId]);
     } elseif($action==='cancel') {
-        if($b['status']!=='confirmed' || $b['checked_in_at']!==null)throw new DomainException('Only unstayed, confirmed bookings can be cancelled.');
-        $reason=input('reason',255);if($reason==='')throw new DomainException('Cancellation reason required.');
-        $pdo->prepare("UPDATE hms_bookings SET status='cancelled',cancelled_at=UTC_TIMESTAMP(),cancellation_reason=? WHERE id=?")->execute([$reason,$bookingId]);
-        // Request a refund for every actual paid transaction; never assume refund succeeded.
-        $pdo->prepare("INSERT IGNORE INTO hms_refunds(payment_id,amount,status) SELECT id,amount,'pending' FROM hms_payments WHERE booking_id=? AND status='paid'")->execute([$bookingId]);
+        cancelLockedBooking($b,input('reason',255));
         $notifyId=$bookingId;$notifyEvent='cancelled';
     } elseif($action==='add_service') {
         if(!in_array($b['status'],['checked_in','checkout_pending'],true))throw new DomainException('Extras can only be added during a stay or pending checkout.');
@@ -71,17 +72,21 @@ try {
         $pdo->prepare("UPDATE hms_bookings SET status='checkout_pending',checkout_started_at=UTC_TIMESTAMP(),final_total=COALESCE(final_total,total_amount) WHERE id=?")->execute([$bookingId]);
     } elseif($action==='cash') {
         if($b['status']!=='checkout_pending')throw new DomainException('Cash accepted only for a pending checkout.');
-        $due=checkoutDue((float)$b['final_total'],paidAmount($bookingId));$cashRaw=trim((string)($_POST['amount']??''));
+        $due=checkoutDue((float)$b['final_total'],netPaidAmount($bookingId));$cashRaw=trim((string)($_POST['amount']??''));
         if (!preg_match('/^(?:[0-9]{1,9})(?:\.[0-9]{1,2})?$/', $cashRaw)) throw new DomainException('Enter a valid amount with up to 2 decimal places.');
         $amount=(float)$cashRaw;
         if($amount<=0||round($amount,2)>$due)throw new DomainException('Cash amount must not exceed outstanding bill.');
         $pdo->prepare("INSERT INTO hms_payments(booking_id,phase,method,status,amount,paid_at) VALUES(?,'checkout','cash','paid',?,UTC_TIMESTAMP())")->execute([$bookingId,number_format($amount,2,'.','')]);
     } else {
         if($b['status']!=='checkout_pending')throw new DomainException('Checkout must first be prepared.');
-        if(checkoutDue((float)$b['final_total'],paidAmount($bookingId))>0.001)throw new DomainException('Collect remaining balance before completing checkout.');
+        if(checkoutDue((float)$b['final_total'],netPaidAmount($bookingId))>0.001)throw new DomainException('Collect remaining balance before completing checkout.');
         $pdo->prepare("UPDATE hms_bookings SET status='completed',checked_out_at=UTC_TIMESTAMP() WHERE id=?")->execute([$bookingId]);$notifyId=$bookingId;$notifyEvent='completed';
     }
     audit((int)$admin['id'],$bookingId,$action);$pdo->commit();flash('Booking action saved.','success');
+ } elseif(in_array($action,['retry_notice','resend_notice'],true)) {
+    $b=booking($bookingId);
+    if (!$b || !in_array($b['status'],['confirmed','cancelled','completed'],true)) throw new DomainException('This booking has no current notification to retry.');
+    $notifyId=$bookingId;$notifyEvent=$b['status'];$resendNotice=$action==='resend_notice';flash('Retry requested. Check the provider acceptance logs below.','info');
  } elseif($action==='reconcile_refund') {
     $paymentId=(int)($_POST['payment_id']??0);
     $pdo->beginTransaction();$q=$pdo->prepare('SELECT * FROM hms_payments WHERE id=? FOR UPDATE');$q->execute([$paymentId]);$p=$q->fetch();
@@ -90,10 +95,10 @@ try {
     audit((int)$admin['id'],(int)$p['booking_id'],'reconcile_refund',(string)$paymentId);$pdo->commit();flash('Late payment refund requested; process through PayHere.','success');
  } elseif($action==='refund_record') {
     $refundId=(int)($_POST['refund_id']??0);$reference=input('provider_reference',120);if($refundId<1||$reference==='')throw new DomainException('Actual refund reference required.');
-    $pdo->beginTransaction();$q=$pdo->prepare('SELECT r.*,p.booking_id FROM hms_refunds r JOIN hms_payments p ON p.id=r.payment_id WHERE r.id=? FOR UPDATE');$q->execute([$refundId]);$r=$q->fetch();
-    if(!$r||!in_array($r['status'],['pending','processing'],true))throw new DomainException('Refund request not pending or already processed.');
+    $pdo->beginTransaction();$q=$pdo->prepare('SELECT r.*,p.booking_id,p.status AS payment_status FROM hms_refunds r JOIN hms_payments p ON p.id=r.payment_id WHERE r.id=? FOR UPDATE');$q->execute([$refundId]);$r=$q->fetch();
+    if(!$r||$r['payment_status']==='chargeback_review'||!in_array($r['status'],['pending','processing'],true))throw new DomainException('Refund request not pending or already processed.');
     $pdo->prepare("UPDATE hms_refunds SET status='refunded',provider_reference=?,completed_at=UTC_TIMESTAMP() WHERE id=?")->execute([$reference,$refundId]);audit((int)$admin['id'],(int)$r['booking_id'],'refund_record',$reference);$pdo->commit();flash('Refund marked complete based on reference supplied by staff.','success');
  } else throw new DomainException('Unknown admin action.');
 } catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();if($e instanceof DomainException)flash($e->getMessage(),'error');else {error_log('Admin action failed: '.$e->getMessage());flash('Action failed; inspect server logs.','error');}}
-if($notifyId!==null){try{bookingNotice($notifyId,$notifyEvent);}catch(Throwable $e){error_log('Notification error: '.$e->getMessage());}}
+if($notifyId!==null){try{bookingNotice($notifyId,$notifyEvent,$resendNotice);}catch(Throwable $e){error_log('Notification error: '.$e->getMessage());}}
 redirect('admin_dashboard.php');

@@ -101,7 +101,8 @@ function expireDueHolds(int $limit=100): int {
 }
 function servicesForIds(array $ids): array {
     global $pdo;
-    $ids=array_values(array_unique(array_filter(array_map('intval',$ids),fn($v)=>$v>0)));
+    foreach($ids as $value) if (!(is_int($value) || is_string($value)) || !ctype_digit((string)$value) || (int)$value<1) throw new DomainException('Invalid extra activity.');
+    $ids=array_values(array_unique(array_map('intval',$ids)));
     if (!$ids) return [];
     if (count($ids)>30) throw new DomainException('Too many services selected.');
     $q=$pdo->prepare('SELECT * FROM hms_services WHERE is_active=1 AND id IN ('.implode(',',array_fill(0,count($ids),'?')).')');$q->execute($ids);$rows=$q->fetchAll();
@@ -182,8 +183,10 @@ function sendEmail(string $recipient,string $subject,string $body,?int $bookingI
         $m->CharSet='UTF-8';
         $m->setFrom((string)cfg('mail_from'),(string)cfg('mail_from_name','Green Leaf Grand'));
         $m->addAddress($recipient);
+        if ($m->SMTPAuth && filter_var($m->Username,FILTER_VALIDATE_EMAIL)) $m->Sender=$m->Username;
         $m->Subject=$subject;$m->Body=$body;
         $m->send();$ok=true;
+        $reason='Accepted by SMTP; message ID '.$m->getLastMessageID();
     }catch(Throwable $e){
         $reason=$e->getMessage();
         error_log('Hotel mail failed: '.$reason);
@@ -203,15 +206,70 @@ function sendSms(string $recipient,string $message,?int $bookingId=null,string $
         curl_setopt_array($c,[CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>http_build_query(['From'=>$from,'To'=>$recipient,'Body'=>$message]),CURLOPT_USERPWD=>$sid.':'.$token,CURLOPT_RETURNTRANSFER=>true,CURLOPT_TIMEOUT=>12]);
         $body=curl_exec($c);$status=(int)curl_getinfo($c,CURLINFO_HTTP_CODE);$err=curl_error($c);curl_close($c);
         if ($body===false || $status<200 || $status>=300) throw new RuntimeException('SMS provider HTTP '.$status.' '.$err);
-        $ok=true;
+        $result=json_decode((string)$body,true);
+        if (!is_array($result) || empty($result['sid']) || in_array($result['status']??'',['failed','undelivered','canceled'],true)) throw new RuntimeException('SMS provider did not accept the message.');
+        $ok=true;$reason='Accepted by SMS provider; SID '.$result['sid'];
     }catch(Throwable $e){$reason=$e->getMessage();error_log('Hotel SMS failed: '.$reason);}
     logNotice($bookingId,'sms',$event,$recipient,$ok,$reason);return $ok;
 }
-function bookingNotice(int $id,string $event='confirmed'): void {
-    $b=booking($id); if (!$b) return;
-    $msg='Green Leaf Grand booking '.$b['reference'].' '.$event.'. Room '.$b['room_number'].', '.$b['check_in'].' to '.$b['check_out'].'. Total '.money($b['total_amount']).'.';
-    sendEmail($b['guest_email'],'Hotel booking '.$event.' - '.$b['reference'],$msg,$id,$event);
-    if ($b['guest_phone']!=='') sendSms($b['guest_phone'],$msg,$id,$event);
+function bookingExtras(int $id): array {
+    global $pdo;
+    $q=$pdo->prepare('SELECT s.name,bs.quantity,bs.line_total FROM hms_booking_services bs JOIN hms_services s ON s.id=bs.service_id WHERE bs.booking_id=? ORDER BY bs.id');
+    $q->execute([$id]);return $q->fetchAll();
+}
+function pendingRefundAmount(int $id): float {
+    global $pdo;
+    $q=$pdo->prepare("SELECT COALESCE(SUM(r.amount),0) FROM hms_refunds r JOIN hms_payments p ON r.payment_id=p.id WHERE p.booking_id=? AND r.status IN ('pending','processing')");
+    $q->execute([$id]);return round((float)$q->fetchColumn(),2);
+}
+function netPaidAmount(int $id): float {
+    global $pdo;
+    $q=$pdo->prepare("SELECT COALESCE(SUM(r.amount),0) FROM hms_refunds r JOIN hms_payments p ON r.payment_id=p.id WHERE p.booking_id=? AND p.status='paid' AND r.status='refunded'");
+    $q->execute([$id]);return max(0,round(paidAmount($id)-(float)$q->fetchColumn(),2));
+}
+function bookingMessage(array $b,string $event): string {
+    $id=(int)$b['id'];
+    return reservationMessage($b,bookingExtras($id),$event,netPaidAmount($id),refundAmount($id),pendingRefundAmount($id),
+        (string)cfg('check_in_time','14:00'),(string)cfg('check_out_time','11:00'));
+}
+/** Caller must lock booking row in a transaction. Refund requests never claim cash was returned. */
+function cancelLockedBooking(array $b,string $reason): void {
+    global $pdo;
+    if (!canCancelBooking($b)) throw new DomainException('Only unstayed room holds or confirmed reservations can be cancelled.');
+    if (trim($reason)==='') throw new DomainException('Cancellation reason required.');
+    $id=(int)$b['id'];
+    $pdo->prepare("UPDATE hms_bookings SET status='cancelled',hold_expires_at=NULL,cancelled_at=UTC_TIMESTAMP(),cancellation_reason=?,final_total=0 WHERE id=?")->execute([$reason,$id]);
+    $pdo->prepare("INSERT IGNORE INTO hms_refunds(payment_id,amount,status) SELECT id,amount,'pending' FROM hms_payments WHERE booking_id=? AND status='paid'")->execute([$id]);
+}
+/** Caller must hold booking row lock. No fake cash receipt is inserted. */
+function confirmReceptionLocked(array $b): void {
+    global $pdo;
+    if (!canConfirmAtReception($b,time())) throw new DomainException('Room hold expired or has already been processed.');
+    if (paidAmount((int)$b['id'])>0) throw new DomainException('Contact reception to reconcile existing payment.');
+    $pdo->prepare("UPDATE hms_bookings SET status='confirmed',hold_expires_at=NULL,confirmed_at=UTC_TIMESTAMP() WHERE id=?")->execute([(int)$b['id']]);
+}
+/** Transport acceptance is not final inbox/handset delivery. Each channel retries independently. */
+function bookingNotice(int $id,string $event='confirmed',bool $resend=false): void {
+    global $pdo;
+    $lock='hotel-notice-'.$id.'-'.$event;
+    $q=$pdo->prepare('SELECT GET_LOCK(?,0)');$q->execute([$lock]);
+    if ((int)$q->fetchColumn()!==1) return;
+    try {
+        $b=booking($id); if (!$b || $b['status']!==$event) return;
+        $msg=bookingMessage($b,$event);
+        $q=$pdo->prepare("SELECT channel FROM hms_notifications WHERE booking_id=? AND event_name=? AND status='sent'");
+        $q->execute([$id,$event]);$accepted=$q->fetchAll(PDO::FETCH_COLUMN);
+        if ($resend || !in_array('email',$accepted,true)) {
+            try { sendEmail($b['guest_email'],'Hotel booking '.$event.' - '.$b['reference'],$msg,$id,$event); }
+            catch(Throwable $e) { error_log('Booking email notice logging failed: '.$e->getMessage()); }
+        }
+        if ($b['guest_phone']!=='' && ($resend || !in_array('sms',$accepted,true))) {
+            try { sendSms($b['guest_phone'],$msg,$id,$event); }
+            catch(Throwable $e) { error_log('Booking SMS notice logging failed: '.$e->getMessage()); }
+        }
+    } finally {
+        $q=$pdo->prepare('SELECT RELEASE_LOCK(?)');$q->execute([$lock]);
+    }
 }
 function roomImage(array $room): string {
     // Photo-style AI-generated sample images, NOT photographs of real hotel rooms.

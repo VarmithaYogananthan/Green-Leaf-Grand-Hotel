@@ -128,7 +128,7 @@ uiHeader('Book room');
 <section class="panel">
     <h2>Reserve this room</h2>
     <p>Choose your dates, then select any parking, wellness and meal options.
-       A temporary hold lasts 30 minutes; only verified payment confirms a website reservation.</p>
+       A temporary hold lasts 30 minutes. Confirm using verified online/card payment or choose pay at reception.</p>
     <a class="btn" href="booking.php?room_id=<?= (int)$id ?>">Continue to booking</a>
     <a class="btn muted" href="rooms.php">Back to rooms</a>
 </section>

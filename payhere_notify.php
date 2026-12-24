@@ -23,9 +23,7 @@ try {
     if ($status==='2') {
         $paymentId=trim((string)($_POST['payment_id']??''));
         if ($paymentId==='') throw new DomainException('Provider payment reference missing');
-        $otherPaidQuery=$pdo->prepare("SELECT COALESCE(SUM(amount),0) FROM hms_payments WHERE booking_id=? AND status='paid'");
-        $otherPaidQuery->execute([$bookingId]);
-        $alreadyPaid=(float)$otherPaidQuery->fetchColumn();
+        $alreadyPaid=netPaidAmount($bookingId);
         $bill=(float)($p['phase']==='checkout' ? $b['final_total'] : $b['total_amount']);
         $remainingCents=(int)round(($bill-$alreadyPaid)*100);
         $paymentCents=(int)round((float)$p['amount']*100);
@@ -33,7 +31,7 @@ try {
         // Late, duplicate or excessive provider payments need staff reconciliation; never double-book.
         $newStatus=$disposition==='reconciliation_required'?'reconciliation_required':'paid';
         $pdo->prepare('UPDATE hms_payments SET status=?,provider_payment_id=?,paid_at=UTC_TIMESTAMP() WHERE id=?')->execute([$newStatus,$paymentId,$p['id']]);
-        if ($disposition==='confirm_booking') {$pdo->prepare("UPDATE hms_bookings SET status='confirmed',confirmed_at=UTC_TIMESTAMP() WHERE id=?")->execute([$bookingId]);$sendConfirm=true;}
+        if ($disposition==='confirm_booking') {$pdo->prepare("UPDATE hms_bookings SET status='confirmed',hold_expires_at=NULL,confirmed_at=UTC_TIMESTAMP() WHERE id=?")->execute([$bookingId]);$sendConfirm=true;}
         // Checkout only marked complete by admin once final balance is settled.
     } elseif (in_array($status,['-1','-2','-3'],true)) {
         $pdo->prepare("UPDATE hms_payments SET status='failed' WHERE id=?")->execute([$p['id']]);
