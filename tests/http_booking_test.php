@@ -26,6 +26,14 @@ function followBooking(array $response):int {
     verifyHttp($response['status']===303 && preg_match('/booking_details\.php\?id=(\d+)/',$response['location'],$m)===1,'booking redirect expected');
     return (int)$m[1];
 }
+foreach (['login.php','signup.php','forgot_password.php','index.php'] as $path) {
+    $page = request($path);
+    verifyHttp($page['status'] === 200 && !str_contains($page['body'], 'admin_login.php') && !str_contains($page['body'], 'Admin Login'), 'Guest page exposes admin navigation: '.$path);
+}
+$staffPage = request('admin_login.php');
+verifyHttp($staffPage['status'] === 200 && str_contains($staffPage['body'], 'action="admin_login.php"') && !str_contains($staffPage['body'], 'Guest Login') && !str_contains($staffPage['body'], 'signup.php'), 'Separate administrator form');
+verifyHttp(request('login.php?portal=admin')['location'] === 'admin_login.php', 'Legacy administrator redirect');
+verifyHttp(request('admin_dashboard.php')['location'] === 'admin_login.php', 'Administrator sign-in required');
 $ids=[];$users=[];$sessions=[];
 try {
     foreach(['customer','customer','admin'] as $role) {

@@ -13,9 +13,11 @@ if ($alreadySignedIn = guest()) {
     redirect(postLoginDestination($alreadySignedIn));
 }
 
+$staffOtp = ($_SESSION['otp_portal'] ?? '') === 'admin';
+$loginPage = $staffOtp ? 'admin_login.php' : 'login.php';
 $userId = (int) ($_SESSION['otp_user_id'] ?? 0);
 if ($userId < 1) {
-    redirect('login.php');
+    redirect($loginPage);
 }
 
 $error = '';
@@ -27,7 +29,7 @@ $stmt->execute([$userId]);
 $user = $stmt->fetch();
 if (!$user) {
     unset($_SESSION['otp_user_id'], $_SESSION['otp_portal']);
-    redirect('login.php');
+    redirect($loginPage);
 }
 
 $email = (string) $user['email'];
@@ -196,7 +198,7 @@ $stmt->execute([$userId]);
 $lastIssued = $stmt->fetchColumn();
 $resendWait = $lastIssued ? max(0, 60 - (time() - strtotime((string) $lastIssued))) : 0;
 
-uiHeader('Verify OTP');
+uiHeader('Verify OTP', $staffOtp);
 ?>
 
 <style>
@@ -392,7 +394,7 @@ uiHeader('Verify OTP');
             </button>
         </form>
         <p class="gl-otp-note">The code expires in 10 minutes · Maximum 5 attempts.</p>
-        <a class="gl-otp-back" href="login.php">← Back to login</a>
+        <a class="gl-otp-back" href="<?= $loginPage ?>">← Back to login</a>
     </div>
 </section>
 
