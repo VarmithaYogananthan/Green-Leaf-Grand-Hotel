@@ -211,6 +211,24 @@ try {
             verifyHttp(booking($id)['status']==='cancelled' && demoLedger($id)['net']===0.0 && demoLedger($id)['refunded']===(float)$quote && refundAmount($id)===0.0,'full demo refund only once');
         }
     }
+    require_once dirname(__DIR__).'/parking-bays.php';
+    $parkingId=(int)$pdo->query("SELECT id FROM hms_services WHERE code='parking' AND is_active=1")->fetchColumn();
+    verifyHttp($parkingId>0,'parking service available');
+    $start=(new DateTimeImmutable($out))->modify('+10 days')->format('Y-m-d');
+    $end=(new DateTimeImmutable($start))->modify('+1 day')->format('Y-m-d');
+    request('booking.php',['room_id'=>$room['id'],'check_in'=>$start,'check_out'=>$end,'guests'=>1,'csrf'=>$csrf],$sid);
+    request('booking_activities.php',['services'=>[$parkingId],'csrf'=>$csrf],$sid);
+    $map=request('booking_payment.php',null,$sid)['body'];
+    verifyHttp(str_contains($map,'leafLot') && preg_match('/name="quoted_total" value="([0-9.]+)"/',$map,$matches)===1,'parking review and quote');
+    $params=['csrf'=>$csrf,'quoted_total'=>$matches[1],'vehicle'=>'bike','bay'=>'P30'];
+    verifyHttp(str_contains(request('booking_payment.php',$params,$sid)['body'],'Space unavailable'),'bike cannot take car space');
+    $params['vehicle']='van';
+    $id=followBooking(request('booking_payment.php',$params,$sid));$ids[]=$id;
+    verifyHttp(in_array('P30',parkingTaken($start,$end),true),'van hold takes shared bay');
+    verifyHttp(str_contains(request('booking_details.php?id='.$id,null,$sid)['body'],'Lane 5'),'route on reservation page');
+    verifyHttp(request('booking_payment.php',null,$sid)['location']==='payment.php?id='.$id,'recover active hold');
+    $pdo->prepare("UPDATE hms_bookings SET status='cancelled' WHERE id=?")->execute([$id]);
+    verifyHttp(!in_array('P30',parkingTaken($start,$end),true),'cancel releases space');
     echo "Authenticated HTTP reservation, activities, price integrity, access controls, checkout and receipt tests passed.\n";
 } finally {
     foreach($ids as $id) {
