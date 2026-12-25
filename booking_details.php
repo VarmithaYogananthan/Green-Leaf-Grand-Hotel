@@ -16,7 +16,19 @@ $q->execute([$id,$b['status']]);$notices=[];foreach($q->fetchAll() as $n) if (!i
 uiHeader('Booking '.$b['reference']);
 ?>
 <section class="panel">
+    <?php if ($b['status']==='confirmed'): ?>
+    <div role="status" style="background:#edf7ef;border:1px solid #badac4;border-radius:14px;padding:22px;color:#174e3c">
+        <strong>✓ <?= $demo['rows'] ? 'Demo payment successful' : ($due>0?'Pay at reception':'Payment successful') ?></strong>
+        <h1 style="margin:8px 0;font-family:Georgia,serif">Your room is booked at Green Leaf Grand</h1>
+        <p>Reservation <?=h($b['reference'])?> · Room <?=h((string)$b['room_number'])?> · <?=h($b['room_name'])?></p>
+        <p><strong>Extra activities</strong> · <?= $extras ? h(implode(', ',array_column($extras,'name'))) : 'None' ?></p>
+        <p><strong>Payment method</strong> · <?=h(bookingPaymentLabel($b,$demo))?></p>
+        <strong>Total <?=money($final)?> · Paid <?=money($netPaid+$demo['net'])?> · Balance <?=money($due)?></strong>
+        <?php if ($demo['rows']): ?><p>Simulation only. No real funds were transferred.</p><?php endif; ?>
+    </div>
+    <?php else: ?>
     <h1>Reservation <?=h($b['reference'])?></h1><p><span class="tag"><?=h(strtoupper(str_replace('_',' ',$b['status'])))?></span></p>
+    <?php endif; ?>
     <div class="fields">
         <p><strong>Room</strong><br><?=h($b['room_name'])?> (<?=h($b['room_number'])?>)</p>
         <p><strong>Guest</strong><br><?=h($b['guest_name'])?> · <?=(int)$b['guests']?> guest(s)</p>
@@ -43,7 +55,7 @@ uiHeader('Booking '.$b['reference']);
         <?php endif; ?>
         <tr><th>Balance due</th><th><?=money($due)?></th></tr>
     </tbody></table></div>
-    <?php if($demo['rows']):?><p class="alert">Demo only · No real money moved.</p><?php elseif($cancelled):?><p>No further charges. Refunds are marked complete only when the hotel records the actual refund.</p><?php endif;?>
+    <?php if($demo['rows'] && $b['status']!=='confirmed'):?><p class="alert">Demo only · No real money moved.</p><?php elseif($cancelled):?><p>No further charges. Refunds are marked complete only when the hotel records the actual refund.</p><?php endif;?>
     <?php if($b['status']==='held'):?>
         <p>Hold ends <?=h(hotelLocalTime($b['hold_expires_at']))?>. Choose how to confirm your reservation.</p>
         <a class="btn" href="payment.php?id=<?=$id?>">Choose payment method</a>
@@ -56,7 +68,7 @@ uiHeader('Booking '.$b['reference']);
     <?php if($refunds):?><h3>Refund history</h3><div class="table-scroll"><table><tr><th>Amount</th><th>Status</th><th>Refund reference</th></tr><?php foreach($refunds as $r):?><tr><td><?=money($r['amount'])?></td><td><?=h($r['payment_status']==='chargeback_review' && $r['status']!=='refunded'?'chargeback review — refund blocked':$r['status'])?></td><td><?=h($r['provider_reference']??'—')?></td></tr><?php endforeach;?></table></div><?php endif;?>
     <?php if(in_array($b['status'],['confirmed','cancelled','completed'],true)):?>
         <h3>Email &amp; SMS</h3>
-        <?php foreach(['email'=>'Email','sms'=>'SMS'] as $channel=>$label):?><p><?=h($label)?>: <?=isset($notices[$channel])?($notices[$channel]['status']==='sent'?'Accepted by provider (delivery not verified)':'Failed — contact reception for retry'):'Not sent yet — contact reception'?></p><?php endforeach;?>
+        <?php foreach(['email'=>'Email','sms'=>'SMS'] as $channel=>$label):?><p><?=h($label)?>: <?=isset($notices[$channel])?($notices[$channel]['status']==='sent'?'Accepted by provider (delivery not verified)':($channel==='sms' && !smsReady()?'SMS service not configured':'Failed — contact reception for retry')):'Not sent yet — contact reception'?></p><?php endforeach;?>
     <?php endif;?>
 
     <button type="button" class="muted" onclick="window.print()">Print reservation / bill</button>

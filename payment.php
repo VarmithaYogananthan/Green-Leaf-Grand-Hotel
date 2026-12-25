@@ -25,18 +25,28 @@ $methods=[
     'online'=>['Online payment','#67267a','other','Demo wallet'],
     'bank'=>['Bank transfer','#07545d','other','Demo bank payment']
 ];
+$providers=[
+    'online'=>['Demo wallet','Google Pay','Apple Pay','PayPal','LankaQR','FriMi','eZ Cash','mCash'],
+    'bank'=>['Demo bank','BOC','People’s Bank','Commercial Bank','HNB','Sampath Bank','NDB']
+];
 if ($_SERVER['REQUEST_METHOD']==='POST') {
     verifyCsrf();
     if (!$demoEnabled) errorPage('Demo unavailable','Local customer demo only.',403);
     $key=$_POST['method']??'';
     $result=$_POST['result']??'';
     if (!is_string($key) || !isset($methods[$key]) || !in_array($result,['success','declined'],true)) errorPage('Invalid choice','Select a demo payment option.');
+    $methodName=$methods[$key][0];
+    if (isset($providers[$key])) {
+        $provider=$_POST[$key.'_provider']??$providers[$key][0];
+        if (!in_array($provider,$providers[$key],true)) errorPage('Invalid method','Select one of the demo providers.');
+        $methodName.=' · '.$provider;
+    }
     if ($result==='declined') {
         flash('Demo payment declined. Your balance has not changed.','error');
         redirect('payment.php?id='.$id);
     }
     try {
-        $ref=recordDemoPayment($id,(int)guest()['id'],$methods[$key][0],input('quote',24));
+        $ref=recordDemoPayment($id,(int)guest()['id'],$methodName,input('quote',24));
     } catch(Throwable $e) {
         error_log('Demo payment: '.$e->getMessage());
         flash($e instanceof DomainException?$e->getMessage():'Could not save the demo. Check database table permissions.','error');
@@ -96,6 +106,27 @@ if ($demoEnabled):
 <?php endforeach; ?>
 </div></fieldset>
 <?php endforeach; ?>
+<?php foreach ($providers as $group=>$choices): ?>
+<label class="provider" data-provider="<?=$group?>"><?= $group==='bank'?'Choose a demo bank':'Choose a demo wallet or QR method' ?>
+<select name="<?=$group?>_provider"><?php foreach ($choices as $choice): ?><option><?=h($choice)?></option><?php endforeach; ?></select>
+<small>Simulation only. No connection to this provider.</small></label>
+<?php endforeach; ?>
+<script>
+(() => {
+    const form=document.querySelector('.demo-pay');
+    const update=()=>{
+        const selected=form.querySelector('input[name=method]:checked');
+        for (const label of form.querySelectorAll('.provider')) {
+            label.hidden=label.dataset.provider!==selected?.value;
+            label.style.display=label.hidden?'none':'block';
+            label.querySelector('select').disabled=label.hidden;
+        }
+    };
+    form.addEventListener('change',update);
+    window.addEventListener('pageshow',update);
+    update();
+})();
+</script>
 <div class="demo-actions">
 <button name="result" value="success">Pay <?=money($due)?> · Demo</button>
 <button class="muted" name="result" value="declined">Test decline</button>

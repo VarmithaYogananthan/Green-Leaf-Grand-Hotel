@@ -147,17 +147,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         )
                         VALUES
                         (
-                            ?, ?, ?, UTC_TIMESTAMP()
+                            ?, ?, UTC_TIMESTAMP() + INTERVAL 10 MINUTE, UTC_TIMESTAMP()
                         )"
                     );
 
                     $stmt->execute([
                         (int)$user['id'],
-                        $tokenHash,
-                        gmdate(
-                            'Y-m-d H:i:s',
-                            time() + 1800
-                        )
+                        $tokenHash
                     ]);
 
                     $resetId = (int)$pdo->lastInsertId();
@@ -182,7 +178,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                         $link . "\n\n" .
 
-                        "This link expires in 30 minutes.\n\n" .
+                        "This link expires in 10 minutes.\n\n" .
 
                         "If you did not request this, ignore this email.";
 
@@ -261,7 +257,7 @@ uiHeader('Forgot password', $staffRecovery);
     <div class="alert success">
 
         If an account exists for that email and delivery succeeds,
-        a reset link will be sent.
+        a reset link will be sent. It expires 10 minutes after issue.
 
         Check your inbox and spam folder.
 
