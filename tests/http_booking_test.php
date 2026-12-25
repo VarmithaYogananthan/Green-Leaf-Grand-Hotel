@@ -34,6 +34,9 @@ $staffPage = request('admin_login.php');
 verifyHttp($staffPage['status'] === 200 && str_contains($staffPage['body'], 'action="admin_login.php"') && !str_contains($staffPage['body'], 'Guest Login') && !str_contains($staffPage['body'], 'signup.php'), 'Separate administrator form');
 verifyHttp(request('login.php?portal=admin')['location'] === 'admin_login.php', 'Legacy administrator redirect');
 verifyHttp(request('admin_dashboard.php')['location'] === 'admin_login.php', 'Administrator sign-in required');
+$legacy=activityRow(['ID'=>7,'Code'=>'SPA','Name'=>'','Price'=>'750.00','billing_unit'=>'per_booking']);
+verifyHttp($legacy['id']===7 && $legacy['name']==='Spa' && $legacy['price']==='750.00' && $legacy['code']==='spa','legacy activity columns and label');
+verifyHttp(activityRow(['ID'=>12,'Name'=>'','Code'=>''])['name']==='Activity #12','unnamed activity remains identifiable');
 $ids=[];$users=[];$sessions=[];
 try {
     foreach(['customer','customer','admin'] as $role) {
