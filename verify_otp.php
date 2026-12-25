@@ -367,7 +367,7 @@ uiHeader('Verify OTP', $staffOtp);
                         type="text"
                         inputmode="numeric"
                         pattern="[0-9]*"
-                        maxlength="1"
+                        maxlength="6"
                         aria-label="Digit <?= $i ?> of 6"
                         <?= $i === 1 ? 'autocomplete="one-time-code"' : 'autocomplete="off"' ?>
                         <?= $i === 1 ? 'autofocus' : '' ?>
@@ -393,7 +393,7 @@ uiHeader('Verify OTP', $staffOtp);
                 <?= $resendWait > 0 ? 'RESEND OTP (' . (int) $resendWait . 's)' : 'RESEND OTP' ?>
             </button>
         </form>
-        <p class="gl-otp-note">The code expires in 10 minutes · Maximum 5 attempts.</p>
+        <p class="gl-otp-note">Enter or paste all six digits to verify automatically. Code valid for 10 minutes · Maximum 5 attempts.</p>
         <a class="gl-otp-back" href="<?= $loginPage ?>">← Back to login</a>
     </div>
 </section>
@@ -407,46 +407,51 @@ uiHeader('Verify OTP', $staffOtp);
     const form = document.getElementById('glOtpVerifyForm');
     const resend = document.getElementById('glOtpResend');
 
+    const verify = form.querySelector('button[type="submit"]');
+    let submitting = false;
+    let pending;
     const sync = () => {
         combined.value = boxes.map(box => box.value).join('');
     };
-
-    const fillFrom = (index, text) => {
-        const digits = text.replace(/\D/g, '').slice(0, 6 - index);
-        if (!digits) return;
-        for (let i = 0; i < digits.length; i++) {
-            boxes[index + i].value = digits[i];
-        }
+    const ready = () => {
+        clearTimeout(pending);
+        boxes.forEach(box => box.setCustomValidity(''));
         sync();
-        boxes[Math.min(index + digits.length, 5)].focus();
-        boxes[Math.min(index + digits.length, 5)].select();
+        if (!submitting && /^\d{6}$/.test(combined.value)) {
+            pending = setTimeout(() => {
+                if (!submitting && /^\d{6}$/.test(combined.value)) form.requestSubmit();
+            }, 180);
+        }
     };
-
+    const fillFrom = (index, text) => {
+        const digits = text.replace(/\D/g, '');
+        if (!digits || digits.length > 6 || submitting) return;
+        if (digits.length === 6) index = 0;
+        if (digits.length > 6 - index) return;
+        for (let i = 0; i < digits.length; i++) boxes[index + i].value = digits[i];
+        const next = boxes[Math.min(index + digits.length, 5)];
+        next.focus();
+        next.select();
+        ready();
+    };
     boxes.forEach((box, index) => {
         box.addEventListener('input', () => {
             const digits = box.value.replace(/\D/g, '');
-            if (digits.length > 1) {
-                box.value = '';
-                fillFrom(index, digits);
-                return;
-            }
-            box.value = digits.slice(0, 1);
-            sync();
-            if (box.value && index < 5) boxes[index + 1].focus();
+            box.value = '';
+            if (digits) fillFrom(index, digits);
+            else ready();
         });
-
         box.addEventListener('paste', event => {
             const pasted = event.clipboardData?.getData('text') ?? '';
-            if (!/\d/.test(pasted)) return;
+            if (!pasted) return;
             event.preventDefault();
             fillFrom(index, pasted);
         });
-
         box.addEventListener('keydown', event => {
             if (event.key === 'Backspace' && !box.value && index > 0) {
                 boxes[index - 1].value = '';
                 boxes[index - 1].focus();
-                sync();
+                ready();
             } else if (event.key === 'ArrowLeft' && index > 0) {
                 event.preventDefault();
                 boxes[index - 1].focus();
@@ -458,6 +463,8 @@ uiHeader('Verify OTP', $staffOtp);
     });
 
     form.addEventListener('submit', event => {
+        clearTimeout(pending);
+        if (submitting) { event.preventDefault(); return; }
         sync();
         if (!/^\d{6}$/.test(combined.value)) {
             event.preventDefault();
@@ -465,9 +472,26 @@ uiHeader('Verify OTP', $staffOtp);
             nextEmpty.focus();
             nextEmpty.setCustomValidity('Enter all six digits.');
             nextEmpty.reportValidity();
+            return;
+        }
+        submitting = true;
+        verify.disabled = true;
+        verify.textContent = 'VERIFYING…';
+        boxes.forEach(box => box.readOnly = true);
+    });
+    document.getElementById('glOtpResendForm').addEventListener('submit', event => {
+        clearTimeout(pending);
+        if (submitting) event.preventDefault();
+    });
+    window.addEventListener('pageshow', event => {
+        if (event.persisted) {
+            submitting = false;
+            verify.disabled = false;
+            verify.textContent = 'VERIFY OTP';
+            boxes.forEach(box => { box.value = ''; box.readOnly = false; });
+            ready();
         }
     });
-    boxes.forEach(box => box.addEventListener('input', () => box.setCustomValidity('')));
 
     let seconds = Number(resend.dataset.wait || 0);
     if (seconds > 0) {

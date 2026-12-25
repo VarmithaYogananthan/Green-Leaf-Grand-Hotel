@@ -112,7 +112,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                  AND used_at IS NULL
 
-                 AND expires_at > UTC_TIMESTAMP()
+                 AND expires_at > UTC_TIMESTAMP() AND created_at > UTC_TIMESTAMP() - INTERVAL 10 MINUTE
 
                  LIMIT 1
 
@@ -249,7 +249,7 @@ if (
 
          AND used_at IS NULL
 
-         AND expires_at > UTC_TIMESTAMP()
+         AND expires_at > UTC_TIMESTAMP() AND created_at > UTC_TIMESTAMP() - INTERVAL 10 MINUTE
 
          LIMIT 1"
     );
@@ -334,6 +334,7 @@ uiHeader('Reset password', $complete && $staffReset);
     <?php endif; ?>
 
 
+    <p>This link is valid for 10 minutes from the time it was issued.</p>
     <form method="post">
 
         <?= csrfInput() ?>

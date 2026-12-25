@@ -349,10 +349,22 @@ function netPaidAmount(int $id): float {
     $q=$pdo->prepare("SELECT COALESCE(SUM(r.amount),0) FROM hms_refunds r JOIN hms_payments p ON r.payment_id=p.id WHERE p.booking_id=? AND p.status='paid' AND r.status='refunded'");
     $q->execute([$id]);return max(0,round(paidAmount($id)-(float)$q->fetchColumn(),2));
 }
+function bookingPaymentLabel(array $b,array $demo): string {
+    global $pdo;
+    if ($demo['rows']) return 'Demo · '.implode(', ',array_unique(array_column($demo['rows'],'method')));
+    $q=$pdo->prepare("SELECT DISTINCT method FROM hms_payments WHERE booking_id=? AND status='paid'");
+    $q->execute([(int)$b['id']]);
+    $labels=['cash'=>'Cash at reception','payhere'=>'PayHere','third_party'=>'Third party'];
+    $methods=[];
+    foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $key) $methods[]=$labels[$key]??'Other';
+    if ($methods) return implode(', ',$methods);
+    return in_array($b['status'],['cancelled','expired'],true)?'Unpaid':'Pay at reception';
+}
 function bookingMessage(array $b,string $event): string {
     $id=(int)$b['id'];
     $demo=demoLedger($id);
     $prefix=$demo['rows'] ? "DEMO PAYMENT ONLY. No real money moved.\n" : '';
+    $prefix.='Payment method: '.bookingPaymentLabel($b,$demo)."\n";
     return $prefix.reservationMessage($b,bookingExtras($id),$event,netPaidAmount($id)+$demo['net'],refundAmount($id)+$demo['refunded'],pendingRefundAmount($id),
         (string)cfg('check_in_time','14:00'),(string)cfg('check_out_time','11:00'));
 }
@@ -385,11 +397,11 @@ function bookingNotice(int $id,string $event='confirmed',bool $resend=false,arra
         $q=$pdo->prepare("SELECT channel FROM hms_notifications WHERE booking_id=? AND event_name=? AND status='sent'");
         $q->execute([$id,$event]);$accepted=$q->fetchAll(PDO::FETCH_COLUMN);
         if (in_array('email',$channels,true) && ($resend || !in_array('email',$accepted,true))) {
-            try { sendEmail($b['guest_email'],'Hotel booking '.$event.' - '.$b['reference'],$msg,$id,$event); }
+            try { sendEmail($b['guest_email'],'Green Leaf Grand - Booking '.$event.' - '.$b['reference'],$msg,$id,$event); }
             catch(Throwable $e) { error_log('Booking email notice logging failed: '.$e->getMessage()); }
         }
         if (in_array('sms',$channels,true) && $b['guest_phone']!=='' && ($resend || !in_array('sms',$accepted,true))) {
-            try { sendSms($b['guest_phone'],$msg,$id,$event); }
+            try { sendSms(customerPhone((string)$b['guest_phone'])??$b['guest_phone'],$msg,$id,$event); }
             catch(Throwable $e) { error_log('Booking SMS notice logging failed: '.$e->getMessage()); }
         }
     } finally {

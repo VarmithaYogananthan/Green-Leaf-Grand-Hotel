@@ -61,6 +61,24 @@ try {
     $otpCheck=$pdo->prepare("SELECT COUNT(*) FROM hms_notifications WHERE event_name='otp' AND recipient=? AND status='sent'");
     $otpCheck->execute([$account['email']]);
     verifyHttp((int)$otpCheck->fetchColumn()===1,'OTP sent to registered email');
+    $resetSid=bin2hex(random_bytes(24));
+    $csrfReset=bin2hex(random_bytes(32));
+    session_id($resetSid);session_start();$_SESSION=['csrf'=>$csrfReset];session_write_close();
+    request('forgot_password.php',['csrf'=>$csrfReset,'email'=>$account['email']],$resetSid);
+    $lifetime=$pdo->prepare('SELECT TIMESTAMPDIFF(SECOND,created_at,expires_at) FROM hms_password_resets WHERE user_id=? ORDER BY id DESC LIMIT 1');
+    $lifetime->execute([$users[0]]);
+    verifyHttp((int)$lifetime->fetchColumn()===600,'reset link expires after exactly ten minutes');
+    $rawReset=bin2hex(random_bytes(32));
+    $pdo->prepare("UPDATE hms_password_resets SET token_hash=?,created_at=UTC_TIMESTAMP()-INTERVAL 10 MINUTE,expires_at=UTC_TIMESTAMP()+INTERVAL 20 MINUTE WHERE user_id=?")->execute([hash('sha256',$rawReset),$users[0]]);
+    $resetPage='reset_password.php?token='.$rawReset;
+    verifyHttp(str_contains(request($resetPage,null,$resetSid)['body'],'Invalid or expired reset link'),'reject old thirty-minute links at ten minutes');
+    $pw=bin2hex(random_bytes(11)).'Aa1!';
+    $resetPost=['csrf'=>$csrfReset,'token'=>$rawReset,'password'=>$pw,'confirm_password'=>$pw];
+    verifyHttp(str_contains(request('reset_password.php',$resetPost,$resetSid)['body'],'Invalid or expired reset link'),'reject expired reset submission');
+    $pdo->prepare("UPDATE hms_password_resets SET created_at=UTC_TIMESTAMP()-INTERVAL 9 MINUTE WHERE user_id=?")->execute([$users[0]]);
+    verifyHttp(str_contains(request($resetPage,null,$resetSid)['body'],'name="confirm_password"'),'fresh token accepted');
+    verifyHttp(str_contains(request('reset_password.php',$resetPost,$resetSid)['body'],'Password changed successfully'),'reset succeeds before expiry');
+    verifyHttp(str_contains(request($resetPage)['body'],'Invalid or expired reset link'),'token cannot be reused');
     $snapshot=$pdo->query("SELECT id,price FROM hms_services WHERE code IN ('pool','spa') ORDER BY id")->fetchAll(PDO::FETCH_KEY_PAIR);
     verifyHttp(count($snapshot)===2,'sample activities available');
     [$first,$second]=array_keys($snapshot);
@@ -153,12 +171,24 @@ try {
         $path='payment.php?id='.$id;
         $quote=number_format((float)booking($id)['total_amount'],2,'.','');
         $post=['csrf'=>$csrf,'method'=>$method,'result'=>'success','quote'=>$quote];
+        $post['online_provider']='FriMi';
+        $post['bank_provider']='BOC';
         $paid=request($path,$post,$sid);
         verifyHttp($paid['location']==='booking_details.php?id='.$id && booking($id)['status']==='confirmed','demo confirms '.$method);
         request($path,$post,$sid);
         verifyHttp(count(demoLedger($id)['rows'])===1 && demoLedger($id)['net']===(float)$quote && paidAmount($id)===0.0,'single separate demo receipt');
         $receipt=request($paid['location'],null,$sid);
         verifyHttp(str_contains($receipt['body'],'Demo paid') && !str_contains($receipt['body'],'name="action" value="cancel"'),'receipt has no customer cancellation');
+        $label=['visa'=>'Visa','online'=>'FriMi','bank'=>'BOC'][$method];
+        $message=bookingMessage(booking($id),'confirmed');
+        foreach (['Green Leaf Grand','Check-in: '.$out,'Check-out: '.$demoData['check_out'],'Room: '.$room['room_number'],'Total bill: '.money($quote),'Net paid: '.money($quote),$label,$services[0]['name'],$services[1]['name']] as $expected) {
+            verifyHttp(str_contains($message,$expected),'booking notification contains '.$expected);
+        }
+        verifyHttp(str_contains($receipt['body'],'Your room is booked at Green Leaf Grand') && str_contains($receipt['body'],$label),'confirmation and payment method visible');
+        $notices=$pdo->prepare("SELECT channel,status FROM hms_notifications WHERE booking_id=? AND event_name='confirmed'");
+        $notices->execute([$id]);
+        $statuses=$notices->fetchAll(PDO::FETCH_KEY_PAIR);
+        verifyHttp(($statuses['email']??'')==='sent' && ($statuses['sms']??'')==='failed','SMTP accepted and missing SMS credentials reported independently');
         $cancel=['csrf'=>$csrf,'booking_id'=>$id,'action'=>'cancel','reason'=>'Testing'];
         verifyHttp(request('customer_booking_action.php',$cancel,$sid)['status']===403,'customer cancel denied');
         verifyHttp(request('admin_action.php',$cancel,$sid)['status']===403,'staff cancel restricted');
@@ -189,8 +219,9 @@ try {
         $pdo->prepare('DELETE FROM hms_bookings WHERE id=?')->execute([$id]);
     }
     foreach($users as $uid) {
+        $pdo->prepare('DELETE FROM hms_password_resets WHERE user_id=?')->execute([$uid]);
         $pdo->prepare('DELETE FROM hms_otps WHERE user_id=?')->execute([$uid]);
-        $pdo->prepare("DELETE FROM hms_notifications WHERE event_name='otp' AND recipient=(SELECT email FROM hms_users WHERE id=?)")->execute([$uid]);
+        $pdo->prepare("DELETE FROM hms_notifications WHERE event_name IN ('otp','password_reset') AND recipient=(SELECT email FROM hms_users WHERE id=?)")->execute([$uid]);
     }
     foreach($users as $uid)$pdo->prepare('DELETE FROM hms_users WHERE id=?')->execute([$uid]);
     foreach($sessions as [$sid,$csrf])@unlink(getenv('HOTEL_TEST_SESSION_DIR').'/sess_'.$sid);
