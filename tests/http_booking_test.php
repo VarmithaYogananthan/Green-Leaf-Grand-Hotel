@@ -50,7 +50,16 @@ try {
     verifyHttp(request('booking.php?room_id='.$room['id'])['status']===303,'anonymous booking requires auth');
     verifyHttp(request('booking.php',['room_id'=>$room['id'],'check_in'=>$in,'check_out'=>$out,'guests'=>1,'csrf'=>'bad'],$sid)['status']===403,'invalid form token rejected');
     verifyHttp(request('booking.php',['room_id'=>$room['id'],'check_in'=>$in,'check_out'=>$out,'guests'=>1,'csrf'=>$csrf],$sid)['location']==='booking_activities.php','stay selection');
+    $picker=request('booking_activities.php',null,$sid);
+    verifyHttp($picker['status']===200 && str_contains($picker['body'],'Review booking') && str_contains($picker['body'],'</html>'),'complete activity picker rendered');
+    foreach($services as $service) {
+        verifyHttp(str_contains($picker['body'],'name="services[]" value="'.$service['id'].'"') && str_contains($picker['body'],h($service['name'])) && str_contains($picker['body'],money($service['price'])),'activity name, price and checkbox rendered');
+    }
+    verifyHttp(request('booking_activities.php',['room_only'=>1,'services'=>array_column($services,'id'),'csrf'=>$csrf],$sid)['location']==='booking_payment.php','skip extras');
+    verifyHttp(str_contains(request('booking_payment.php',null,$sid)['body'],'No extra services selected'),'skip removes selections');
     verifyHttp(request('booking_activities.php',['services'=>array_column($services,'id'),'csrf'=>$csrf],$sid)['location']==='booking_payment.php','multiple activities');
+    $edited=request('booking_activities.php',null,$sid);
+    verifyHttp(substr_count($edited['body'],' checked>')===2,'returning to activities retains both selections');
     $review=request('booking_payment.php',null,$sid);
     verifyHttp($review['status']===200 && preg_match('/name="quoted_total" value="([0-9.]+)"/',$review['body'],$m)===1,'server quote displayed');
     $quote=$m[1];

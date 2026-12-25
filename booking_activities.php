@@ -11,7 +11,7 @@ $selected=array_map('intval',(array)($flow['services']??[]));
 if ($_SERVER['REQUEST_METHOD']==='POST') {
     verifyCsrf();
     try {
-        $values=$_POST['services']??[];
+        $values=isset($_POST['room_only']) ? [] : ($_POST['services']??[]);
         if (!is_array($values)) throw new DomainException('Invalid activities.');
         foreach($values as $value) if (!is_scalar($value) || !ctype_digit((string)$value) || (int)$value<=0) throw new DomainException('Invalid activity.');
         $chosen=servicesForIds($values);
@@ -21,37 +21,99 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
 }
 $discount=(float)($pdo->query("SELECT discount_percent FROM hms_channel_rates WHERE channel='website'")->fetchColumn()?:0);
 $roomTotal=channelPrice((float)$room['price_per_night'],$nights,$discount);
-uiHeader('Select activities');
+$icons=['pool'=>'🏊','spa'=>'🧖','gym'=>'🏋️','parking'=>'🚗','breakfast'=>'🥐','lunch'=>'🍽️','dinner'=>'🌙'];
+$extrasCents=0;
+$roomCents=(int)round($roomTotal*100);
+uiHeader('Extra Activities');
 ?>
 <style>
-.extra-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:20px 0}.extra-choice{display:flex;align-items:center;gap:12px;padding:16px;border:1px solid #d5d0c8;border-radius:12px;background:#fff;cursor:pointer}.extra-choice:has(input:checked){border-color:#466e50;background:#ecf6ed}.extra-choice input{width:20px;height:20px;flex:none}.extra-choice span{display:grid;gap:5px}.extra-total{padding:18px;background:#f2f5ee;border-radius:12px;margin:16px 0}.extra-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.extras-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(285px,31%);gap:26px;align-items:start}
+.extras-heading{margin:12px 0 4px;font:700 clamp(30px,4vw,42px) Georgia,serif;color:var(--maroon)}
+.extras-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:15px;margin-top:22px}
+.extra-card{display:grid;gap:5px;padding:18px;border:1px solid var(--line);border-radius:15px;cursor:pointer;background:white;margin:0;overflow-wrap:anywhere}
+.extra-card:hover{border-color:#968252}
+.extra-card:has(:checked){border-color:#216146;background:#f1faf4;box-shadow:inset 0 0 0 1px #216146}
+.extra-card:focus-within{outline:3px solid #a88b47;outline-offset:2px}
+.extra-top,.bill-line{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.extra-icon{font-size:29px;background:#faf4e9;border-radius:12px;width:53px;text-align:center;line-height:53px}
+.extra-card input[type=checkbox]{width:23px;height:23px;accent-color:#216146;cursor:pointer}
+.extra-name{font:700 22px Georgia,serif;color:var(--maroon);margin-top:9px}
+.extra-price{font-weight:700;color:#22563e}
+.extra-card small{font-weight:400;color:#64594f}
+.extra-bill{position:sticky;top:16px;margin:0;padding:21px}
+.extra-bill h2{font:700 25px Georgia,serif;margin:0 0 12px;color:var(--maroon)}
+.bill-line{font-size:14px;margin:12px 0;flex-wrap:wrap}
+.bill-total{border-top:1px solid var(--line);padding-top:16px;font-size:17px}
+.extra-bill button{width:100%;margin-top:9px}
+.extra-bill ul{padding-left:20px;overflow-wrap:anywhere;font-size:14px}
+@media(max-width:800px){.extras-layout{grid-template-columns:1fr}.extra-bill{position:static}.extras-grid{gap:10px}}
 </style>
-<section class="panel">
-    <p><a href="booking.php?room_id=<?=(int)$room['id']?>">← Edit stay</a> · Step 2 of 3</p>
-    <h1>Choose your extra activities</h1>
-    <p><?=h($room['room_name'])?> (<?=h($room['room_number'])?>) · <?=$nights?> night(s)</p>
-    <p>Choose as many available activities as you like, or skip all. You can change your selection before confirming.</p>
-    <form method="post">
-        <?=csrfInput()?>
-        <div class="extra-grid">
-        <?php foreach($services as $service):
-            $line=round((float)$service['price']*($service['billing_unit']==='per_night'?$nights:1),2); ?>
-            <label class="extra-choice"><input type="checkbox" name="services[]" value="<?=(int)$service['id']?>" data-cents="<?=(int)round($line*100)?>" <?=in_array((int)$service['id'],$selected,true)?'checked':''?>>
-                <span><strong><?=h($service['name'])?></strong><small><?=money($service['price'])?> / <?=h(str_replace('_',' ',$service['billing_unit']))?></small><strong><?=money($line)?></strong></span>
+<p><a href="booking.php?room_id=<?=(int)$room['id']?>">← Edit stay</a> · Step 2 of 3</p>
+<form method="post" class="extras-layout" id="activities-form">
+    <?=csrfInput()?>
+    <section aria-labelledby="extras-title">
+        <h1 id="extras-title" class="extras-heading">Extra Activities</h1>
+        <p>Choose one or more activities, or continue with just your room.</p>
+        <div class="extras-grid">
+        <?php foreach ($services as $service):
+            $id=(int)$service['id'];
+            $name=trim((string)$service['name']) ?: ucfirst((string)$service['code']);
+            $nightly=$service['billing_unit']==='per_night';
+            $cents=(int)round((float)$service['price']*100)*($nightly ? $nights : 1);
+            $checked=in_array($id,$selected,true);
+            if ($checked) $extrasCents+=$cents;
+        ?>
+            <label class="extra-card">
+                <span class="extra-top">
+                    <span class="extra-icon" aria-hidden="true"><?= $icons[$service['code']] ?? '✨' ?></span>
+                    <input type="checkbox" name="services[]" value="<?= $id ?>" data-cents="<?= $cents ?>" <?= $checked ? 'checked' : '' ?>>
+                </span>
+                <strong class="extra-name"><?= h($name) ?></strong>
+                <span class="extra-price"><?= money($cents/100) ?></span>
+                <small><?= $nightly ? money((float)$service['price']).' × '.$nights.($nights===1?' night':' nights') : 'Per booking' ?></small>
             </label>
-        <?php endforeach;?>
+        <?php endforeach; ?>
         </div>
-        <?php if (!$services):?><p>No extra activities are currently available. Continue with your room only.</p><?php endif;?>
-        <div class="extra-total" aria-live="polite"><p>Room: <?=money($roomTotal)?></p><p>Selected extras: <strong id="extras-total"></strong></p><h2>Estimated total: <span id="booking-total"><?=money($roomTotal)?></span></h2><small>Final prices are checked on the server.</small></div>
-        <div class="extra-controls"><button type="submit">Review booking →</button><button type="button" class="muted" id="clear-extras">Clear all / skip</button></div>
-    </form>
-</section>
+        <?php if (!$services): ?><p class="alert">No activities are available for this stay. You can continue with your room.</p><?php endif; ?>
+    </section>
+    <aside class="panel extra-bill">
+        <h2>Your stay</h2>
+        <strong><?= h((string)$room['room_type']) ?> · Room <?= h((string)$room['room_number']) ?></strong>
+        <p class="small"><?= h($flow['check_in']) ?> → <?= h($flow['check_out']) ?></p>
+        <div class="bill-line"><span>Room · <?= $nights ?> <?= $nights===1?'night':'nights' ?></span><strong><?= money($roomTotal) ?></strong></div>
+        <ul id="selected-names" hidden></ul>
+        <div aria-live="polite">
+            <div class="bill-line"><span>Activities</span><strong id="extras-total"><?= money($extrasCents/100) ?></strong></div>
+            <div class="bill-line bill-total"><strong>Total</strong><strong id="booking-total" data-room="<?= $roomCents ?>"><?= money(($roomCents+$extrasCents)/100) ?></strong></div>
+        </div>
+        <button type="submit">Review booking →</button>
+        <?php if ($services): ?><button class="muted" type="submit" name="room_only" value="1">Skip activities</button><?php endif; ?>
+        <noscript>Updated prices appear on the review page.</noscript>
+    </aside>
+</form>
 <script>
-const items=[...document.querySelectorAll('input[data-cents]')];
-const format=c=>'LKR '+(c/100).toLocaleString('en-LK',{minimumFractionDigits:2,maximumFractionDigits:2});
-function refresh(){const cents=items.filter(x=>x.checked).reduce((a,x)=>a+Number(x.dataset.cents),0);document.getElementById('extras-total').textContent=format(cents);document.getElementById('booking-total').textContent=format(<?=(int)round($roomTotal*100)?>+cents);}
-items.forEach(x=>x.addEventListener('change',refresh));
-document.getElementById('clear-extras').addEventListener('click',()=>{items.forEach(x=>x.checked=false);refresh();});
-refresh();
+(() => {
+    const form=document.getElementById('activities-form');
+    const items=[...form.querySelectorAll('input[data-cents]')];
+    const total=document.getElementById('booking-total');
+    const list=document.getElementById('selected-names');
+    const format=c=>'LKR '+(c/100).toLocaleString('en-LK',{minimumFractionDigits:2,maximumFractionDigits:2});
+    function refresh(){
+        const selected=items.filter(item=>item.checked);
+        const cents=selected.reduce((sum,item)=>sum+Number(item.dataset.cents),0);
+        list.replaceChildren();
+        list.hidden=!selected.length;
+        for (const item of selected) {
+            const row=document.createElement('li');
+            row.textContent=item.closest('label').querySelector('.extra-name').textContent;
+            list.append(row);
+        }
+        document.getElementById('extras-total').textContent=format(cents);
+        total.textContent=format(Number(total.dataset.room)+cents);
+    }
+    form.addEventListener('change',refresh);
+    window.addEventListener('pageshow',refresh);
+    refresh();
+})();
 </script>
 <?php uiFooter(); ?>
