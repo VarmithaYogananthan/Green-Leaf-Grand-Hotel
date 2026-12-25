@@ -41,15 +41,20 @@ function postLoginDestination(array $user): string {
 }
 function requireGuest(): array { $u=guest(); if (!$u) redirect('login.php'); return $u; }
 function requireCustomer(): array { $u=requireGuest(); if ($u['role']!=='customer') errorPage('Customer account required','Please sign in with a customer account.',403); return $u; }
-function requireAdmin(): array { $u=requireGuest(); if ($u['role']!=='admin') { http_response_code(403); exit('Admin only.'); } return $u; }
+function requireAdmin(): array { $u=guest(); if (!$u) redirect('admin_login.php'); if ($u['role']!=='admin') { http_response_code(403); exit('Admin only.'); } return $u; }
 function flash(string $text, string $kind='info'): void { $_SESSION['flash']=['text'=>$text,'kind'=>$kind]; }
 function showFlash(): void { if (!empty($_SESSION['flash'])) { $f=$_SESSION['flash']; unset($_SESSION['flash']); echo '<div class="alert '.h($f['kind']).'">'.h($f['text']).'</div>'; } }
-function uiHeader(string $title): void {
+function uiHeader(string $title, bool $adminAuth=false): void {
     $user = guest();
     $name = h((string)cfg('hotel_name', 'Green Leaf Grand'));
+    if ($adminAuth) {
+        echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>'.h($title).' | '.$name.'</title><link rel="stylesheet" href="assets/hotel.css"></head><body><header class="top"><a class="brand" href="admin_login.php"><img src="image/GreenLeafGrandlogo.png" alt="">'.$name.'</a><span>Administration</span></header><main class="wrap">';
+        showFlash();
+        return;
+    }
     echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.h($title).' | '.$name.'</title><link rel="stylesheet" href="assets/hotel.css"></head><body><header class="top"><a class="brand" href="index.php"><img src="image/GreenLeafGrandlogo.png" alt="">'.$name.'</a><nav aria-label="Main navigation"><a href="rooms.php">Rooms</a><a href="activities.php">Extra Activities</a><a href="contact.php">Contact Us</a>';
     if (!$user) {
-        echo '<a href="login.php">Guest Login</a><a href="admin_login.php">Admin Login</a>';
+        echo '<a href="login.php">Guest Login</a>';
     } else {
         if ($user['role'] === 'admin') echo '<a href="admin_dashboard.php">Admin dashboard</a>';
         else echo '<a href="mybooking.php">My Bookings</a>';

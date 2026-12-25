@@ -230,7 +230,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // PAGE HEADER
 
-uiHeader('Forgot password');
+$staffRecovery = ($_GET['staff'] ?? '') === '1';
+uiHeader('Forgot password', $staffRecovery);
 
 ?>
 
@@ -295,7 +296,7 @@ uiHeader('Forgot password');
 
     <p style="margin-top:20px">
 
-        <a href="login.php">
+        <a href="<?= $staffRecovery ? 'admin_login.php' : 'login.php' ?>">
 
             Back to Login
 

@@ -4,16 +4,21 @@ declare(strict_types=1);
 
 // ==========================================
 // GREEN LEAF GRAND HOTEL
-// CUSTOMER LOGIN WITH EMAIL OTP
+// SHARED LOGIN WITH EMAIL OTP
 // ==========================================
 
 require __DIR__ . '/config.php';
 
-$roomId = filter_var(
+$adminPortal = defined('HOTEL_ADMIN_LOGIN') && HOTEL_ADMIN_LOGIN;
+if (!$adminPortal && ($_GET['portal'] ?? '') === 'admin' && !isset($_GET['room_id']) && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    redirect('admin_login.php');
+}
+
+$roomId = $adminPortal ? 0 : (filter_var(
     $_GET['room_id'] ?? null,
     FILTER_VALIDATE_INT,
     ['options' => ['min_range' => 1]]
-) ?: 0;
+) ?: 0);
 
 $selectedRoom = null;
 
@@ -31,12 +36,6 @@ if ($roomId > 0) {
     $_SESSION['booking_return'] =
         'bookroom.php?id=' . (int) $selectedRoom['id'];
 }
-
-$isRoomBookingLogin = $selectedRoom !== null;
-
-// Room booking must always use the customer portal.
-$adminPortal = !$isRoomBookingLogin
-    && (($_GET['portal'] ?? '') === 'admin');
 
 // 1. REDIRECT ALREADY LOGGED-IN CUSTOMER
 
@@ -558,7 +557,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 // LOGIN PAGE HEADER
 // ==========================================
 
-uiHeader($adminPortal ? 'Administrator Login' : 'Guest Login');
+uiHeader($adminPortal ? 'Administrator Login' : 'Guest Login', $adminPortal);
 
 ?>
 
@@ -575,6 +574,13 @@ uiHeader($adminPortal ? 'Administrator Login' : 'Guest Login');
     box-shadow: 0 10px 35px #00000012;
 }
 
+.staff-panel {
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:12px;padding:48px 20px;text-align:center;background:linear-gradient(145deg,#133c31,#082720);color:#f9f3de;
+}
+.staff-panel strong {font: bold 32px Georgia,serif}
+.staff-panel span {font-size:12px;text-transform:uppercase;letter-spacing:3px;color:#edd69d}
+@media(max-width:768px){.staff-panel{padding:20px}.staff-panel img{display:none}.staff-panel strong{font-size:23px}}
 .login-photo {
     position: relative;
     min-height: 570px;
@@ -863,6 +869,13 @@ uiHeader($adminPortal ? 'Administrator Login' : 'Guest Login');
 
 
 <div class="login-split">
+    <?php if ($adminPortal): ?>
+    <aside class="staff-panel">
+        <img src="image/GreenLeafGrandlogo.png" width="68" height="68" alt="">
+        <strong>Green Leaf Grand</strong>
+        <span>Hotel management</span>
+    </aside>
+    <?php else: ?>
     <aside class="login-photo" aria-label="Selected room photo">
         <img src="<?=h($selectedRoom ? roomImage($selectedRoom) : 'image/guest-room.jpg')?>"
             alt="<?=h($selectedRoom ? $selectedRoom['room_type'].' bedroom' : 'Sample bedroom image')?>"
@@ -872,6 +885,7 @@ uiHeader($adminPortal ? 'Administrator Login' : 'Guest Login');
             <span><?=h($selectedRoom ? 'First Floor · Room '.$selectedRoom['room_number'] : 'Your comfortable stay begins here.')?></span>
         </div>
     </aside>
+    <?php endif; ?>
     <section class="login-container">
         <?php if (!$adminPortal && $selectedRoom): ?>
         <div class="login-selected-room" aria-label="Your selected room">
@@ -908,7 +922,7 @@ uiHeader($adminPortal ? 'Administrator Login' : 'Guest Login');
 
         <!-- SUCCESS MESSAGE -->
 
-        <?php if (isset($_GET['registered'])): ?>
+        <?php if (!$adminPortal && isset($_GET['registered'])): ?>
 
         <div class="alert success">
 
@@ -923,7 +937,7 @@ uiHeader($adminPortal ? 'Administrator Login' : 'Guest Login');
         <!-- LOGIN FORM -->
 
         <form method="POST"
-            action="<?= $adminPortal ? 'login.php?portal=admin' : ($selectedRoom ? 'login.php?room_id='.(int)$selectedRoom['id'] : 'login.php') ?>"
+            action="<?= $adminPortal ? 'admin_login.php' : ($selectedRoom ? 'login.php?room_id='.(int)$selectedRoom['id'] : 'login.php') ?>"
             id="loginForm">
 
             <?= csrfInput() ?>
@@ -974,7 +988,7 @@ uiHeader($adminPortal ? 'Administrator Login' : 'Guest Login');
             <div class="login-links">
 
 
-                <a href="forgot_password.php">
+                <a href="forgot_password.php<?= $adminPortal ? '?staff=1' : '' ?>">
 
                     Forgot Password?
 
@@ -983,8 +997,6 @@ uiHeader($adminPortal ? 'Administrator Login' : 'Guest Login');
 
                 <?php if (!$adminPortal): ?>
                 <a href="signup.php">Create an Account</a>
-                <?php else: ?>
-                <a href="login.php">Guest Login</a>
                 <?php endif; ?>
 
 

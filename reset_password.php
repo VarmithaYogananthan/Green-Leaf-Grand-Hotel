@@ -13,6 +13,7 @@ require __DIR__ . '/config.php';
 $error = '';
 
 $complete = false;
+$staffReset = false;
 
 
 // GET RESET TOKEN
@@ -192,6 +193,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ]);
 
 
+                $roleQuery = $pdo->prepare('SELECT role FROM hms_users WHERE id=?');
+                $roleQuery->execute([(int)$reset['user_id']]);
+                $staffReset = $roleQuery->fetchColumn() === 'admin';
                 $pdo->commit();
 
 
@@ -263,7 +267,7 @@ if (
 
 // PAGE HEADER
 
-uiHeader('Reset password');
+uiHeader('Reset password', $complete && $staffReset);
 
 ?>
 
@@ -286,7 +290,7 @@ uiHeader('Reset password');
 
     <p>
 
-        <a class="btn" href="login.php">
+        <a class="btn" href="<?= $staffReset ? 'admin_login.php' : 'login.php' ?>">
 
             Go to Login
 
