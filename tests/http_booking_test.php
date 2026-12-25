@@ -45,6 +45,27 @@ try {
         $uid=(int)$pdo->lastInsertId();$users[]=$uid;$sessions[]=sessionFor($uid,$role);
     }
     [[$sid,$csrf],[$other,$otherCsrf],[$admin,$adminCsrf]]=$sessions;
+    $snapshot=$pdo->query("SELECT id,price FROM hms_services WHERE code IN ('pool','spa') ORDER BY id")->fetchAll(PDO::FETCH_KEY_PAIR);
+    verifyHttp(count($snapshot)===2,'sample activities available');
+    [$first,$second]=array_keys($snapshot);
+    try {
+        $pdo->exec("UPDATE hms_services SET price=0 WHERE id=$first");
+        $pdo->exec("UPDATE hms_services SET price=99 WHERE id=$second");
+        $page=request('admin_dashboard.php',null,$admin);
+        verifyHttp(str_contains($page['body'],'Save activity prices') && str_contains($page['body'],'prices['.$first.']'),'admin price setup');
+        $set=['action'=>'activity_prices','csrf'=>$adminCsrf,'prices'=>[$first=>'1000.50',$second=>'invalid']];
+        request('admin_action.php',$set,$admin);
+        $rate=static fn($id)=>(float)$pdo->query("SELECT price FROM hms_services WHERE id=".(int)$id)->fetchColumn();
+        verifyHttp($rate($first)===0.0,'invalid batch rolled back');
+        $set['prices'][$second]='2000';
+        request('admin_action.php',array_replace($set,['csrf'=>$csrf]),$sid);
+        verifyHttp($rate($first)===0.0,'customers cannot change prices');
+        request('admin_action.php',$set,$admin);
+        verifyHttp($rate($first)===1000.5 && $rate($second)===99.0,'save only zero prices');
+    } finally {
+        foreach ($snapshot as $key=>$old) $pdo->prepare('UPDATE hms_services SET price=? WHERE id=?')->execute([$old,$key]);
+        $pdo->prepare("DELETE FROM hms_audit WHERE admin_id=? AND action='activity_prices'")->execute([$users[2]]);
+    }
     $room=$pdo->query("SELECT * FROM hms_rooms WHERE is_active=1 ORDER BY id LIMIT 1")->fetch();
     $services=$pdo->query("SELECT * FROM hms_services WHERE is_active=1 ORDER BY id LIMIT 2")->fetchAll();
     verifyHttp(count($services)===2,'activities seeded');

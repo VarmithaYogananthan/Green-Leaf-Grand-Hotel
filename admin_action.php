@@ -15,6 +15,26 @@ try {
     audit((int)$admin['id'],null,'room_add',$number);flash('Room added.','success');
  } elseif($action==='room_toggle') {
     $room=(int)($_POST['room_id']??0);$pdo->prepare('UPDATE hms_rooms SET is_active=1-is_active WHERE id=?')->execute([$room]);audit((int)$admin['id'],null,'room_toggle',(string)$room);flash('Room visibility updated.','success');
+ } elseif($action==='activity_prices') {
+    $prices=$_POST['prices']??[];
+    if (!is_array($prices) || !$prices) throw new DomainException('No activity prices supplied.');
+    $pdo->beginTransaction();
+    $update=$pdo->prepare('UPDATE hms_services SET price=? WHERE id=? AND price=0');
+    $count=0;
+    foreach ($prices as $serviceId=>$price) {
+        if ($price==='') continue;
+        if (!is_int($serviceId) || $serviceId<1 || !is_string($price) ||
+            !preg_match('/^[0-9]{1,9}(?:\.[0-9]{1,2})?$/D',$price) || (float)$price<=0 || (float)$price>100000000) {
+            throw new DomainException('Use positive LKR prices with at most two decimal places.');
+        }
+        $update->execute([$price,$serviceId]);
+        if ($update->rowCount()===1) {
+            audit((int)$admin['id'],null,'activity_prices','Service '.$serviceId.' from 0 to '.$price.' LKR');
+            $count++;
+        }
+    }
+    $pdo->commit();
+    flash($count ? "Saved prices for $count activities." : 'No prices changed.','success');
  } elseif($action==='service_add') {
     $code=strtolower(input('code',40));$name=input('name',100);
     if (!preg_match('/^[a-z][a-z0-9_]{0,39}$/D',$code) || $name==='') throw new DomainException('Enter a valid activity name and unique code.');

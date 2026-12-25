@@ -10,6 +10,37 @@ $chargebacks=$pdo->query("SELECT p.*,b.reference FROM hms_payments p JOIN hms_bo
 $notices=$pdo->query('SELECT booking_id,channel,event_name,status,error_detail,created_at FROM hms_notifications ORDER BY id DESC LIMIT 20')->fetchAll();
 uiHeader('Admin dashboard');?>
 <h1>Hotel management</h1><p><a class="btn" href="staff_management.php">Staff &amp; shift management</a> · <a class="btn" href="reception_qr.php">Reception QR lookup</a></p><p class="small">Only verified admin accounts can change bookings. Phone/walk-in bookings may be confirmed by staff without immediate payment; website holds require verified online payment or the customer's explicit pay-at-reception choice.</p>
+<?php
+$samples=['pool'=>1000,'spa'=>3500,'gym'=>750,'parking'=>500,'breakfast'=>1000,'lunch'=>1500,'dinner'=>2000];
+$missing=[];
+foreach ($services as $service) {
+    if ((float)$service['price']!==0.0) continue;
+    $key=$service['code'];
+    if (!isset($samples[$key])) {
+        $key=strtolower(trim($service['name']));
+        $key=['swimming pool'=>'pool','fitness gym'=>'gym','spa & wellness'=>'spa'][$key]??$key;
+    }
+    if (isset($samples[$key])) $missing[]=$service+['suggested'=>$samples[$key]];
+}
+if ($missing): ?>
+<section class="panel" id="activity-prices">
+    <h2>Set activity prices</h2>
+    <p>Review these sample prices in LKR. Save to apply them to new bookings. Existing prices, billing units and availability stay unchanged.</p>
+    <form method="post" action="admin_action.php">
+        <?=csrfInput()?>
+        <input type="hidden" name="action" value="activity_prices">
+        <div class="fields">
+        <?php foreach ($missing as $item): ?>
+            <label><?=h($item['name'])?> · <?= $item['billing_unit']==='per_night'?'per night':'per booking' ?>
+                <input type="number" name="prices[<?=(int)$item['id']?>]" value="<?=(int)$item['suggested']?>" min="0.01" max="100000000" step="0.01">
+            </label>
+        <?php endforeach; ?>
+        </div>
+        <p class="small">Clear a field to leave that activity free.</p>
+        <button type="submit">Save activity prices</button>
+    </form>
+</section>
+<?php endif; ?>
 <section class="panel"><h2>Add a room</h2><form method="post" action="admin_action.php" enctype="multipart/form-data"><?=csrfInput()?><input type="hidden" name="action" value="room_add"><div class="fields"><label>Room number<input name="room_number" required maxlength="40"></label><label>Name<input name="room_name" required maxlength="160"></label><label>Type<input name="room_type" value="Standard" required></label><label>Nightly LKR<input type="number" step="0.01" min="1" name="price" required></label><label>Max guests<input type="number" min="1" max="30" name="capacity" value="2" required></label><label>Photo (optional, JPEG/PNG/WebP)<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label></div><label>Description<textarea name="description" maxlength="2000"></textarea></label><button>Add physical room</button></form>
 <h3>Existing room inventory</h3><div class="table-scroll"><table><tr><th>Room</th><th>Nightly</th><th>Guests</th><th>Active</th></tr><?php foreach($rooms as $r):?><tr><td><?=h($r['room_number'])?> — <?=h($r['room_name'])?></td><td><?=money($r['price_per_night'])?></td><td><?=(int)$r['max_guests']?></td><td><form method="post" action="admin_action.php"><?=csrfInput()?><input type="hidden" name="action" value="room_toggle"><input type="hidden" name="room_id" value="<?=(int)$r['id']?>"><button class="muted"><?=((int)$r['is_active']?'Active · disable':'Inactive · enable')?></button></form></td></tr><?php endforeach;?></table></div></section>
 <section class="panel"><h2>Optional services</h2><form method="post" action="admin_action.php"><?=csrfInput()?><input type="hidden" name="action" value="service_add"><div class="fields"><label>Activity name<input name="name" required maxlength="100"></label><label>Unique code<input name="code" required maxlength="40" pattern="[a-z][a-z0-9_]*" placeholder="pool"></label></div><button>Add activity</button></form><p class="small">All services start disabled at LKR 0. Set a real price and enable only services your hotel offers.</p><div class="grid"><?php foreach($services as $s):?><form class="panel" method="post" action="admin_action.php"><?=csrfInput()?><input type="hidden" name="action" value="service_update"><input type="hidden" name="service_id" value="<?=(int)$s['id']?>"><label>Activity name<input name="name" maxlength="100" required value="<?=h($s['name'])?>"></label><label>Price LKR<input type="number" min="0" step="0.01" name="price" value="<?=h((string)$s['price'])?>" required></label><label>Billing<select name="billing_unit"><option value="per_booking" <?=$s['billing_unit']==='per_booking'?'selected':''?>>Per booking</option><option value="per_night" <?=$s['billing_unit']==='per_night'?'selected':''?>>Per night</option></select></label><label><input type="checkbox" name="enabled" value="1" <?=$s['is_active']?'checked':''?>> Enabled</label><button>Save service</button></form><?php endforeach;?></div></section>
