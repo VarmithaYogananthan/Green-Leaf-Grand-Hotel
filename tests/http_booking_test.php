@@ -94,22 +94,16 @@ try {
     verifyHttp(count(bookingExtras($id))===2 && booking($id)['status']==='held','booking and activity snapshot stored');
     verifyHttp(request('booking_details.php?id='.$id,null,$other)['status']===403,'other guest cannot read reservation');
     $payments=request('payment.php?id='.$id,null,$sid);
-    verifyHttp($payments['status']===200 && str_contains($payments['body'],'Normal payment at reception') && str_contains($payments['body'],'Online / card payment'),'payment choices');
     $path='payment.php?id='.$id;
-    verifyHttp(str_contains($payments['body'],'PayHere demo'),'local demo offered');
-    $demo=request($path.'&demo=start',null,$sid);
-    verifyHttp($demo['status']===200 && str_contains($demo['body'],'Demo card') && str_contains($demo['body'],'Demo online banking'),'demo checkout');
-    verifyHttp(request($path.'&demo=start',null,$other)['status']===403,'private demo');
-    verifyHttp(request($path,['csrf'=>'bad'],$sid)['status']===403,'demo CSRF');
-    foreach(['success'=>'successful','declined'=>'declined','cancelled'=>'cancelled'] as $result=>$label) {
-        $post=['csrf'=>$csrf,'method'=>$result==='success'?'card':'online','result'=>$result,'quote'=>$quote];
-        $response=request($path,$post,$sid);
-        verifyHttp($response['location']===$path.'&demo=result','demo result redirect');
-        $receipt=request($response['location'],null,$sid);
-        verifyHttp(str_contains($receipt['body'],'Demo payment '.$label) && str_contains($receipt['body'],'No money was collected'),'demo outcome');
-        verifyHttp(booking($id)['status']==='held' && netPaidAmount($id)==0,'demo leaves balance and reservation intact');
-        verifyHttp((int)$pdo->query('SELECT COUNT(*) FROM hms_payments WHERE booking_id='.(int)$id)->fetchColumn()===0,'no demo ledger entries');
+    verifyHttp($payments['status']===200 && str_contains($payments['body'],'Normal payment at reception') && str_contains($payments['body'],'PayHere demo'),'payment choices');
+    foreach (['Visa','Mastercard','Amex','Discover','JCB','UnionPay','Diners Club','Maestro','Bank transfer','Online payment'] as $option) {
+        verifyHttp(str_contains($payments['body'],$option),'missing '.$option);
     }
+    verifyHttp(request($path,null,$other)['status']===403,'private demo');
+    verifyHttp(request($path,['csrf'=>'bad'],$sid)['status']===403,'demo CSRF');
+    request($path,['csrf'=>$csrf,'method'=>'online','result'=>'declined','quote'=>$quote],$sid);
+    request($path,['csrf'=>$csrf,'method'=>'visa','result'=>'success','quote'=>'0.01'],$sid);
+    verifyHttp(booking($id)['status']==='held','decline and invalid quote cannot confirm');
     request('customer_booking_action.php',['csrf'=>$otherCsrf,'booking_id'=>$id,'action'=>'pay_at_reception'],$other);
     verifyHttp(booking($id)['status']==='held','other guest cannot confirm');
     request('customer_booking_action.php',['csrf'=>$csrf,'booking_id'=>$id,'action'=>'pay_at_reception'],$sid);
@@ -133,6 +127,38 @@ try {
     verifyHttp($receipt['status']===200 && str_contains($receipt['body'],'Itemized bill') && str_contains($receipt['body'],'COMPLETED') && !str_contains($receipt['body'],'Cancel reservation</button>'),'completed receipt and no cancel button');
     verifyHttp(request('payhere_notify.php',[])['status']===400,'malformed gateway HTTP request rejected');
     verifyHttp(request('cli/check_integrations.php')['status']===404 && request('tests/http_booking_test.php')['status']===404,'private scripts blocked');
+    $demoData=['room_id'=>$room['id'],'user_id'=>$users[0],'guest_name'=>'Test guest','guest_email'=>'demo@example.invalid','guest_phone'=>'+94770000000','source'=>'website','check_in'=>$out,'check_out'=>(new DateTimeImmutable($out))->modify('+1 day')->format('Y-m-d'),'guests'=>1,'services'=>array_column($services,'id')];
+    foreach (['visa','online','bank'] as $method) {
+        $id=createBooking($demoData);
+        $ids[]=$id;
+        $path='payment.php?id='.$id;
+        $quote=number_format((float)booking($id)['total_amount'],2,'.','');
+        $post=['csrf'=>$csrf,'method'=>$method,'result'=>'success','quote'=>$quote];
+        $paid=request($path,$post,$sid);
+        verifyHttp($paid['location']==='booking_details.php?id='.$id && booking($id)['status']==='confirmed','demo confirms '.$method);
+        request($path,$post,$sid);
+        verifyHttp(count(demoLedger($id)['rows'])===1 && demoLedger($id)['net']===(float)$quote && paidAmount($id)===0.0,'single separate demo receipt');
+        $receipt=request($paid['location'],null,$sid);
+        verifyHttp(str_contains($receipt['body'],'Demo paid') && !str_contains($receipt['body'],'name="action" value="cancel"'),'receipt has no customer cancellation');
+        $cancel=['csrf'=>$csrf,'booking_id'=>$id,'action'=>'cancel','reason'=>'Testing'];
+        verifyHttp(request('customer_booking_action.php',$cancel,$sid)['status']===403,'customer cancel denied');
+        verifyHttp(request('admin_action.php',$cancel,$sid)['status']===403,'staff cancel restricted');
+        verifyHttp(request('admin_action.php',['csrf'=>$csrf,'booking_id'=>$id,'action'=>'complete_checkout'],$sid)['status']===403,'staff checkout restricted');
+        $cancel['csrf']=$adminCsrf;
+        if ($method==='bank') {
+            // Simulate the next day's arrival in the disposable test fixture.
+            $pdo->prepare("UPDATE hms_bookings SET status='checked_in',checked_in_at=UTC_TIMESTAMP() WHERE id=?")->execute([$id]);
+            foreach (['prepare_checkout','complete_checkout'] as $action) {
+                request('admin_action.php',['csrf'=>$adminCsrf,'booking_id'=>$id,'action'=>$action],$admin);
+            }
+            request('admin_action.php',$cancel,$admin);
+            verifyHttp(booking($id)['status']==='completed' && demoLedger($id)['net']===(float)$quote && demoLedger($id)['refunded']===0.0,'admin cannot reverse completed stay');
+        } else {
+            request('admin_action.php',$cancel,$admin);
+            request('admin_action.php',$cancel,$admin);
+            verifyHttp(booking($id)['status']==='cancelled' && demoLedger($id)['net']===0.0 && demoLedger($id)['refunded']===(float)$quote && refundAmount($id)===0.0,'full demo refund only once');
+        }
+    }
     echo "Authenticated HTTP reservation, activities, price integrity, access controls, checkout and receipt tests passed.\n";
 } finally {
     foreach($ids as $id) {

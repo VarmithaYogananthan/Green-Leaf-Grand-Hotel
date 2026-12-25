@@ -4,9 +4,10 @@ require __DIR__.'/config.php';
 expireDueHolds(100);
 $b=viewBooking((int)($_GET['id']??0));$id=(int)$b['id'];$u=guest();
 $cancelled=in_array($b['status'],['cancelled','expired'],true);
+$demo=demoLedger($id);
 $paid=paidAmount($id);$netPaid=netPaidAmount($id);$refunded=refundAmount($id);$pending=pendingRefundAmount($id);
 $original=(float)$b['total_amount'];$final=$cancelled?0:(float)($b['final_total']??$original);
-$due=$cancelled?0:checkoutDue($final,$netPaid);
+$due=$cancelled?0:checkoutDue($final,$netPaid+$demo['net']);
 $extras=bookingExtras($id);
 $q=$pdo->prepare('SELECT phase,method,status,amount,created_at FROM hms_payments WHERE booking_id=? ORDER BY id DESC');$q->execute([$id]);$payments=$q->fetchAll();
 $q=$pdo->prepare('SELECT r.amount,r.status,r.provider_reference,p.status AS payment_status FROM hms_refunds r JOIN hms_payments p ON p.id=r.payment_id WHERE p.booking_id=? ORDER BY r.id DESC');$q->execute([$id]);$refunds=$q->fetchAll();
@@ -31,33 +32,33 @@ uiHeader('Booking '.$b['reference']);
         <?php if (!$extras):?><tr><td>No extra activities</td><td><?=money(0)?></td></tr><?php endif;?>
         <?php if($cancelled):?><tr><td>Cancellation adjustment</td><td>-<?=money($original)?></td></tr><?php endif;?>
         <tr><th>Total bill</th><th><?=money($final)?></th></tr>
+        <?php if ($demo['rows']): ?>
+        <tr><td>Demo payment</td><td><?=money($demo['paid'])?></td></tr>
+        <tr><td>Demo refund</td><td><?=money($demo['refunded'])?></td></tr>
+        <tr><td>Net demo payment</td><td><?=money($demo['net'])?></td></tr>
+        <?php else: ?>
         <tr><td>Payments received</td><td><?=money($paid)?></td></tr>
         <tr><td>Refund requested</td><td><?=money($pending)?></td></tr>
         <tr><td>Actually refunded</td><td><?=money($refunded)?></td></tr>
+        <?php endif; ?>
         <tr><th>Balance due</th><th><?=money($due)?></th></tr>
     </tbody></table></div>
-    <?php if($cancelled):?><p>No further charges. Refunds are marked complete only when the hotel records the actual refund.</p><?php endif;?>
+    <?php if($demo['rows']):?><p class="alert">Demo only · No real money moved.</p><?php elseif($cancelled):?><p>No further charges. Refunds are marked complete only when the hotel records the actual refund.</p><?php endif;?>
     <?php if($b['status']==='held'):?>
-        <p>Hold ends <?=h(hotelLocalTime($b['hold_expires_at']))?>. Confirm with verified online/card payment or choose pay at reception if available.</p>
+        <p>Hold ends <?=h(hotelLocalTime($b['hold_expires_at']))?>. Choose how to confirm your reservation.</p>
         <a class="btn" href="payment.php?id=<?=$id?>">Choose payment method</a>
     <?php elseif($b['status']==='checkout_pending' && $due>0):?><a class="btn" href="payment.php?id=<?=$id?>">Pay remaining balance</a>
     <?php elseif($b['status']==='confirmed' && $due>0):?><p>Booking confirmed. Pay the outstanding bill at reception or when checkout opens.</p><?php endif;?>
-    <?php if(canCancelBooking($b) && $u['role']==='customer' && (int)$u['id']===(int)$b['user_id']):?>
-        <form method="post" action="customer_booking_action.php" onsubmit="return confirm('Cancel this booking? The room will be released and collected money will be queued for refund.')">
-            <?=csrfInput()?><input type="hidden" name="action" value="cancel"><input type="hidden" name="booking_id" value="<?=$id?>">
-            <label>Cancellation reason<input name="reason" maxlength="255" required placeholder="Reason for cancellation"></label><button class="muted">Cancel reservation</button>
-        </form>
-    <?php endif;?>
     <?php if($b['status']==='completed' && (int)$b['user_id']===(int)$u['id']):?><p><a class="btn" href="review.php?id=<?=$id?>">Review this room</a> <a class="btn" href="hotel_review.php?id=<?=$id?>">Review hotel</a></p><?php endif;?>
     <h3>Payment history</h3>
-    <div class="table-scroll"><table><tr><th>Phase</th><th>Method</th><th>Amount</th><th>Status</th></tr><?php foreach($payments as $p):?><tr><td><?=h($p['phase'])?></td><td><?=h($p['method'])?></td><td><?=money($p['amount'])?></td><td><?=h($p['status'])?></td></tr><?php endforeach;?></table></div>
-    <?php if(!$payments):?><p>No payment has been collected yet.</p><?php endif;?>
+    <div class="table-scroll"><table><tr><th>Phase</th><th>Method</th><th>Amount</th><th>Status</th></tr><?php foreach($demo['rows'] as $entry):?><tr><td><?=h($entry['phase'])?></td><td><?=h($entry['method'])?> · <?=h($entry['reference'])?></td><td><?=money($entry['amount'])?></td><td><?= $entry['refunded_at']?'Demo refunded':'Demo paid' ?></td></tr><?php endforeach; ?><?php foreach($payments as $p):?><tr><td><?=h($p['phase'])?></td><td><?=h($p['method'])?></td><td><?=money($p['amount'])?></td><td><?=h($p['status'])?></td></tr><?php endforeach;?></table></div>
+    <?php if(!$payments && !$demo['rows']):?><p>No payment has been collected yet.</p><?php endif;?>
     <?php if($refunds):?><h3>Refund history</h3><div class="table-scroll"><table><tr><th>Amount</th><th>Status</th><th>Refund reference</th></tr><?php foreach($refunds as $r):?><tr><td><?=money($r['amount'])?></td><td><?=h($r['payment_status']==='chargeback_review' && $r['status']!=='refunded'?'chargeback review — refund blocked':$r['status'])?></td><td><?=h($r['provider_reference']??'—')?></td></tr><?php endforeach;?></table></div><?php endif;?>
     <?php if(in_array($b['status'],['confirmed','cancelled','completed'],true)):?>
         <h3>Email &amp; SMS</h3>
         <?php foreach(['email'=>'Email','sms'=>'SMS'] as $channel=>$label):?><p><?=h($label)?>: <?=isset($notices[$channel])?($notices[$channel]['status']==='sent'?'Accepted by provider (delivery not verified)':'Failed — contact reception for retry'):'Not sent yet — contact reception'?></p><?php endforeach;?>
     <?php endif;?>
-    <p class="small">Returning from PayHere is not proof of payment. Refresh this page after the verified callback.</p>
+
     <button type="button" class="muted" onclick="window.print()">Print reservation / bill</button>
 </section>
 <?php uiFooter();?>

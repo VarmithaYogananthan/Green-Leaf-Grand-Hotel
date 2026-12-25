@@ -93,6 +93,7 @@ try {
         if($b['status']!=='checked_in')throw new DomainException('Only checked-in guests can begin checkout.');
         $pdo->prepare("UPDATE hms_bookings SET status='checkout_pending',checkout_started_at=UTC_TIMESTAMP(),final_total=COALESCE(final_total,total_amount) WHERE id=?")->execute([$bookingId]);
     } elseif($action==='cash') {
+        if (demoLedger($bookingId)['rows']) throw new DomainException('Do not collect real cash for a demo booking.');
         if($b['status']!=='checkout_pending')throw new DomainException('Cash accepted only for a pending checkout.');
         $due=checkoutDue((float)$b['final_total'],netPaidAmount($bookingId));$cashRaw=trim((string)($_POST['amount']??''));
         if (!preg_match('/^(?:[0-9]{1,9})(?:\.[0-9]{1,2})?$/', $cashRaw)) throw new DomainException('Enter a valid amount with up to 2 decimal places.');
@@ -101,7 +102,9 @@ try {
         $pdo->prepare("INSERT INTO hms_payments(booking_id,phase,method,status,amount,paid_at) VALUES(?,'checkout','cash','paid',?,UTC_TIMESTAMP())")->execute([$bookingId,number_format($amount,2,'.','')]);
     } else {
         if($b['status']!=='checkout_pending')throw new DomainException('Checkout must first be prepared.');
-        if(checkoutDue((float)$b['final_total'],netPaidAmount($bookingId))>0.001)throw new DomainException('Collect remaining balance before completing checkout.');
+        $demo=demoLedger($bookingId);
+        if ($demo['rows'] && !localDemoEnabled()) throw new DomainException('Demo checkout is local only.');
+        if(checkoutDue((float)$b['final_total'],netPaidAmount($bookingId)+$demo['net'])>0.001)throw new DomainException('Collect remaining balance before completing checkout.');
         $pdo->prepare("UPDATE hms_bookings SET status='completed',checked_out_at=UTC_TIMESTAMP() WHERE id=?")->execute([$bookingId]);$notifyId=$bookingId;$notifyEvent='completed';
     }
     audit((int)$admin['id'],$bookingId,$action);$pdo->commit();flash('Booking action saved.','success');
