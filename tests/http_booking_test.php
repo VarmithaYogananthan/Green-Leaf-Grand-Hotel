@@ -70,6 +70,21 @@ try {
     verifyHttp(request('booking_details.php?id='.$id,null,$other)['status']===403,'other guest cannot read reservation');
     $payments=request('payment.php?id='.$id,null,$sid);
     verifyHttp($payments['status']===200 && str_contains($payments['body'],'Normal payment at reception') && str_contains($payments['body'],'Online / card payment'),'payment choices');
+    $path='payment.php?id='.$id;
+    verifyHttp(str_contains($payments['body'],'PayHere demo'),'local demo offered');
+    $demo=request($path.'&demo=start',null,$sid);
+    verifyHttp($demo['status']===200 && str_contains($demo['body'],'Demo card') && str_contains($demo['body'],'Demo online banking'),'demo checkout');
+    verifyHttp(request($path.'&demo=start',null,$other)['status']===403,'private demo');
+    verifyHttp(request($path,['csrf'=>'bad'],$sid)['status']===403,'demo CSRF');
+    foreach(['success'=>'successful','declined'=>'declined','cancelled'=>'cancelled'] as $result=>$label) {
+        $post=['csrf'=>$csrf,'method'=>$result==='success'?'card':'online','result'=>$result,'quote'=>$quote];
+        $response=request($path,$post,$sid);
+        verifyHttp($response['location']===$path.'&demo=result','demo result redirect');
+        $receipt=request($response['location'],null,$sid);
+        verifyHttp(str_contains($receipt['body'],'Demo payment '.$label) && str_contains($receipt['body'],'No money was collected'),'demo outcome');
+        verifyHttp(booking($id)['status']==='held' && netPaidAmount($id)==0,'demo leaves balance and reservation intact');
+        verifyHttp((int)$pdo->query('SELECT COUNT(*) FROM hms_payments WHERE booking_id='.(int)$id)->fetchColumn()===0,'no demo ledger entries');
+    }
     request('customer_booking_action.php',['csrf'=>$otherCsrf,'booking_id'=>$id,'action'=>'pay_at_reception'],$other);
     verifyHttp(booking($id)['status']==='held','other guest cannot confirm');
     request('customer_booking_action.php',['csrf'=>$csrf,'booking_id'=>$id,'action'=>'pay_at_reception'],$sid);

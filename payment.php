@@ -8,6 +8,71 @@ if (!$held && !$checkout) errorPage('Payment not available','This reservation ca
 $due=checkoutDue((float)($checkout?$b['final_total']:$b['total_amount']),netPaidAmount((int)$b['id']));
 if ($due<0.01) errorPage('No balance due','There is no remaining balance for this reservation.');
 $gatewayReady=cfg('payhere_merchant_id') && cfg('payhere_merchant_secret') && str_starts_with((string)cfg('base_url'),'https://');
+// Local simulator only. Never call the gateway, write to the ledger or confirm a stay.
+$demoEnabled=!$gatewayReady && cfg('payhere_sandbox',true)
+    && in_array(parse_url((string)cfg('base_url'),PHP_URL_HOST),['localhost','127.0.0.1','[::1]'],true)
+    && in_array($_SERVER['REMOTE_ADDR']??'', ['127.0.0.1','::1','::ffff:127.0.0.1'],true);
+$paymentPath='payment.php?id='.(int)$b['id'];
+if ($_SERVER['REQUEST_METHOD']==='POST' || isset($_GET['demo'])) {
+    if (!$demoEnabled) errorPage('Demo unavailable','This simulator is for local testing only.',403);
+    $methods=['card'=>'Demo card •••• 4242','online'=>'Demo online banking'];
+    $outcomes=['success'=>'Demo payment successful','declined'=>'Demo payment declined','cancelled'=>'Demo payment cancelled'];
+    if ($_SERVER['REQUEST_METHOD']==='POST') {
+        verifyCsrf();
+        $method=$_POST['method']??'';
+        $result=$_POST['result']??'';
+        if (!is_string($method) || !isset($methods[$method]) || !is_string($result) || !isset($outcomes[$result])) {
+            errorPage('Invalid demo choice','Please choose a demo method and result.');
+        }
+        if (($_POST['quote']??'')!==number_format($due,2,'.','')) {
+            flash('The amount has changed. Review the balance before trying again.','error');
+            redirect($paymentPath);
+        }
+        $_SESSION['demo_receipt']=[
+            'booking'=>(int)$b['id'],'method'=>$method,'result'=>$result,'amount'=>$due,
+            'reference'=>'DEMO-'.strtoupper(bin2hex(random_bytes(5)))
+        ];
+        redirect($paymentPath.'&demo=result');
+    }
+    $receipt=$_SESSION['demo_receipt']??null;
+    $showResult=$_GET['demo']==='result';
+    if ($showResult && (!$receipt || $receipt['booking']!==(int)$b['id'] || $receipt['amount']!==$due)) redirect($paymentPath);
+    uiHeader('PayHere demo');
+    ?>
+    <section class="panel" style="max-width:540px;margin:24px auto">
+        <span class="tag">LOCAL DEMO · NO REAL MONEY</span>
+        <h1><?= $showResult ? $outcomes[$receipt['result']] : 'PayHere demo checkout' ?></h1>
+        <p><?=h($b['reference'])?> · Room <?=h((string)$b['room_number'])?></p>
+        <h2><?=money($due)?></h2>
+        <?php if ($showResult): ?>
+            <p><?=h($methods[$receipt['method']])?> · <?=h($receipt['reference'])?></p>
+            <div class="alert">No money was collected. Your reservation and balance are unchanged.
+                <?= $held ? 'Your room hold still expires at '.h(hotelLocalTime($b['hold_expires_at'])).'.' : 'Please settle the balance at reception.' ?>
+            </div>
+            <a class="btn" href="<?=h($paymentPath)?>">Back to payment options</a>
+            <a class="btn muted" href="<?=h($paymentPath)?>&amp;demo=start">Try again</a>
+        <?php else: ?>
+            <p>Choose a test method. No card or bank details are needed.</p>
+            <form method="post" action="<?=h($paymentPath)?>">
+                <?=csrfInput()?>
+                <input type="hidden" name="quote" value="<?=number_format($due,2,'.','')?>">
+                <?php foreach ($methods as $key=>$label): ?>
+                    <label class="panel" style="display:block;padding:14px;cursor:pointer">
+                        <input type="radio" name="method" value="<?=$key?>" <?=$key==='card'?'checked':''?>> <?=h($label)?>
+                    </label>
+                <?php endforeach; ?>
+                <button name="result" value="success" style="width:100%;margin-bottom:12px">Simulate payment · <?=money($due)?></button>
+                <button class="muted" name="result" value="declined">Simulate decline</button>
+                <button class="muted" name="result" value="cancelled">Cancel demo</button>
+            </form>
+            <p class="small">This simulation does not confirm the room or settle your bill.</p>
+        <?php endif; ?>
+        <p><a href="booking_details.php?id=<?=(int)$b['id']?>">View reservation</a></p>
+    </section>
+    <?php
+    uiFooter();
+    exit;
+}
 uiHeader('Payment options');
 ?>
 <section class="panel">
@@ -19,6 +84,11 @@ uiHeader('Payment options');
     <div class="grid">
         <section class="panel">
             <h2>Online / card payment</h2>
+            <?php if ($demoEnabled): ?>
+                <p><span class="tag">LOCAL DEMO</span></p>
+                <p>Test a card or online payment without spending money. The simulation leaves the room and balance unchanged.</p>
+                <a class="btn" href="<?=h($paymentPath)?>&amp;demo=start">Try PayHere demo →</a>
+            <?php else: ?>
             <p>Pay using Visa, Mastercard or other online methods offered by the secure PayHere gateway. Available methods depend on merchant configuration.</p>
             <?php if (!$gatewayReady):?>
                 <div class="alert error">Online/card payment unavailable: configure PayHere merchant credentials and a public HTTPS callback URL.</div>
@@ -31,6 +101,7 @@ uiHeader('Payment options');
                     <button>Continue to secure payment</button>
                 </form>
                 <p class="small">Card details are entered on PayHere only. Confirmation requires a verified payment notification.</p>
+            <?php endif;?>
             <?php endif;?>
         </section>
         <section class="panel">
