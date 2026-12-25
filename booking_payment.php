@@ -35,7 +35,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
         ]);
         unset($_SESSION['booking_flow']);
         flash('Room held for 30 minutes. Pay to confirm your booking.','success');
-        redirect('booking_details.php?id='.$bookingId);
+        redirect('payment.php?id='.$bookingId);
     } catch (Throwable $e) {
         error_log($e->getMessage());
         $error=$e instanceof DomainException?$e->getMessage():'Unable to reserve the room. Please try again.';
