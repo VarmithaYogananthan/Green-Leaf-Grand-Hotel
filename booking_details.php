@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__.'/config.php';
+require_once __DIR__.'/parking-bays.php';
 expireDueHolds(100);
 $b=viewBooking((int)($_GET['id']??0));$id=(int)$b['id'];$u=guest();
 $cancelled=in_array($b['status'],['cancelled','expired'],true);
@@ -14,6 +15,9 @@ $q=$pdo->prepare('SELECT r.amount,r.status,r.provider_reference,p.status AS paym
 $q=$pdo->prepare('SELECT channel,status,created_at FROM hms_notifications WHERE booking_id=? AND event_name=? ORDER BY id DESC');
 $q->execute([$id,$b['status']]);$notices=[];foreach($q->fetchAll() as $n) if (!isset($notices[$n['channel']])) $notices[$n['channel']]=$n;
 uiHeader('Booking '.$b['reference']);
+if (in_array($b['status'],['held','confirmed','checked_in','checkout_pending'],true) && ($parkingRoute=bookingParkingRoute($b))!=='') {
+    echo '<p class="panel"><strong>Parking</strong> · '.h($parkingRoute).'</p>';
+}
 ?>
 <section class="panel">
     <?php if ($b['status']==='confirmed'): ?>
