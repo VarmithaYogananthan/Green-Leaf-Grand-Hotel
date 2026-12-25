@@ -23,7 +23,7 @@ function sessionFor(int $id,string $role):array {
     session_write_close();return [$sid,$token];
 }
 function followBooking(array $response):int {
-    verifyHttp($response['status']===303 && preg_match('/booking_details\.php\?id=(\d+)/',$response['location'],$m)===1,'booking redirect expected');
+    verifyHttp($response['status']===303 && preg_match('/^payment\.php\?id=(\d+)/',$response['location'],$m)===1,'redirect to payment expected');
     return (int)$m[1];
 }
 foreach (['login.php','signup.php','forgot_password.php','index.php'] as $path) {
@@ -55,6 +55,7 @@ try {
     verifyHttp(request('booking.php',['room_id'=>$room['id'],'check_in'=>$in,'check_out'=>$out,'guests'=>1,'csrf'=>$csrf],$sid)['location']==='booking_activities.php','stay selection');
     $picker=request('booking_activities.php',null,$sid);
     verifyHttp($picker['status']===200 && str_contains($picker['body'],'Review booking') && str_contains($picker['body'],'</html>'),'complete activity picker rendered');
+    verifyHttp(str_contains($picker['body'],'images.unsplash.com/photo-') && str_contains($picker['body'],'View details') && is_file(dirname(__DIR__).'/activity-photos.webp'),'activity gallery with offline fallback');
     foreach($services as $service) {
         verifyHttp(str_contains($picker['body'],'name="services[]" value="'.$service['id'].'"') && str_contains($picker['body'],h($service['name'])) && str_contains($picker['body'],money($service['price'])),'activity name, price and checkbox rendered');
     }
