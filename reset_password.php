@@ -347,8 +347,10 @@ uiHeader('Reset password');
         </label>
 
 
-        <input id="password" name="password" type="password" minlength="8" maxlength="72" autocomplete="new-password"
+        <div class="reset-password-field"><input id="password" name="password" type="password" minlength="8" maxlength="72" autocomplete="new-password"
             required>
+            <button type="button" class="toggle-password" aria-controls="password" aria-label="Show new password">Show</button>
+        </div>
 
 
         <p class="small">
@@ -372,8 +374,10 @@ uiHeader('Reset password');
         </label>
 
 
-        <input id="confirm" name="confirm_password" type="password" minlength="8" maxlength="72"
+        <div class="reset-password-field"><input id="confirm" name="confirm_password" type="password" minlength="8" maxlength="72"
             autocomplete="new-password" required>
+            <button type="button" class="toggle-password" aria-controls="confirm" aria-label="Show confirmed password">Show</button>
+        </div>
 
 
         <!-- SUBMIT -->
@@ -390,4 +394,5 @@ uiHeader('Reset password');
 
 </section>
 
-<?php uiFooter(); ?>
+<?php require __DIR__.'/password_visibility.php';
+uiFooter(); ?>
