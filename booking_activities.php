@@ -6,7 +6,7 @@ $flow=$_SESSION['booking_flow']??null;
 if (!$flow || (int)($flow['user_id']??0)!==(int)$user['id'] || !($room=activeRoom((int)$flow['room_id']))) redirect('rooms.php');
 try { $nights=validateDates($flow['check_in'],$flow['check_out']); }
 catch (DomainException $e) { flash($e->getMessage(),'error'); redirect('booking.php?room_id='.(int)$room['id']); }
-$services=$pdo->query('SELECT * FROM hms_services WHERE is_active=1 ORDER BY name')->fetchAll();
+$services=activityCatalogue();
 $selected=array_map('intval',(array)($flow['services']??[]));
 if ($_SERVER['REQUEST_METHOD']==='POST') {
     verifyCsrf();
@@ -57,7 +57,13 @@ uiHeader('Extra Activities');
         <div class="extras-grid">
         <?php foreach ($services as $service):
             $id=(int)$service['id'];
-            $name=trim((string)$service['name']) ?: ucfirst((string)$service['code']);
+            $name=$service['name'];
+            $iconCode=$service['code'];
+            if (!isset($icons[$iconCode])) {
+                foreach ($icons as $key=>$symbol) {
+                    if (stripos($name,$key)!==false) { $iconCode=$key; break; }
+                }
+            }
             $nightly=$service['billing_unit']==='per_night';
             $cents=(int)round((float)$service['price']*100)*($nightly ? $nights : 1);
             $checked=in_array($id,$selected,true);
@@ -65,7 +71,7 @@ uiHeader('Extra Activities');
         ?>
             <label class="extra-card">
                 <span class="extra-top">
-                    <span class="extra-icon" aria-hidden="true"><?= $icons[$service['code']] ?? '✨' ?></span>
+                    <span class="extra-icon" aria-hidden="true"><?= $icons[$iconCode] ?? '✨' ?></span>
                     <input type="checkbox" name="services[]" value="<?= $id ?>" data-cents="<?= $cents ?>" <?= $checked ? 'checked' : '' ?>>
                 </span>
                 <strong class="extra-name"><?= h($name) ?></strong>

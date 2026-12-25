@@ -23,7 +23,9 @@ try {
  } elseif($action==='service_update') {
     $id=(int)($_POST['service_id']??0);$price=(float)($_POST['price']??-1);$unit=input('billing_unit',20);$enabled=isset($_POST['enabled'])?1:0;
     if($id<1||$price<0||$price>100000000||!in_array($unit,['per_booking','per_night'],true)||($enabled && $price<=0))throw new DomainException('Set a valid price before enabling a service.');
-    $pdo->prepare('UPDATE hms_services SET price=?,billing_unit=?,is_active=? WHERE id=?')->execute([number_format($price,2,'.',''),$unit,$enabled,$id]);audit((int)$admin['id'],null,'service_update',(string)$id);flash('Service updated.','success');
+    $label=input('name',100);
+    if ($label==='') throw new DomainException('Enter an activity name.');
+    $pdo->prepare('UPDATE hms_services SET name=?,price=?,billing_unit=?,is_active=? WHERE id=?')->execute([$label,number_format($price,2,'.',''),$unit,$enabled,$id]);audit((int)$admin['id'],null,'service_update',(string)$id);flash('Service updated.','success');
  } elseif($action==='rate_update') {
     $channel=input('channel',30);$discount=(float)($_POST['discount']??-1);
     if(!in_array($channel,['website','phone','walkin','third_party'],true)||$discount<0||$discount>100)throw new DomainException('Invalid channel discount.');
@@ -64,7 +66,7 @@ try {
         $serviceId=(int)($_POST['service_id']??0);$qty=(int)($_POST['quantity']??1);
         if($qty<1||$qty>20)throw new DomainException('Quantity must be between 1 and 20.');
         $q=$pdo->prepare('SELECT * FROM hms_services WHERE id=? AND is_active=1');$q->execute([$serviceId]);$s=$q->fetch();if(!$s)throw new DomainException('Service is unavailable.');
-        $ns=nights($b['check_in'],$b['check_out']);$line=round((float)$s['price']*$qty*($s['billing_unit']==='per_night'?$ns:1),2);
+        $s=activityRow($s);$ns=nights($b['check_in'],$b['check_out']);$line=round((float)$s['price']*$qty*($s['billing_unit']==='per_night'?$ns:1),2);
         $pdo->prepare("INSERT INTO hms_booking_services(booking_id,service_id,quantity,unit_price,billing_unit,line_total,added_by) VALUES(?,?,?,?,?,?,'admin')")->execute([$bookingId,$serviceId,$qty,$s['price'],$s['billing_unit'],number_format($line,2,'.','')]);
         $pdo->prepare('UPDATE hms_bookings SET final_total=COALESCE(final_total,total_amount)+? WHERE id=?')->execute([number_format($line,2,'.',''),$bookingId]);
     } elseif($action==='prepare_checkout') {

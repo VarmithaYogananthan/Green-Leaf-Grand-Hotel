@@ -104,6 +104,23 @@ function expireDueHolds(int $limit=100): int {
     }
     return $count;
 }
+// Some older WAMP tables return Name, Code and Price rather than lowercase keys.
+function activityRow(array $row): array {
+    $row=array_change_key_case($row,CASE_LOWER);
+    $row['code']=strtolower(trim((string)($row['code']??'')));
+    $row['name']=trim((string)($row['name']??''));
+    $names=['pool'=>'Swimming Pool','spa'=>'Spa','gym'=>'Gym','parking'=>'Parking','breakfast'=>'Breakfast','lunch'=>'Lunch','dinner'=>'Dinner'];
+    if ($row['name']==='') {
+        $row['name']=$names[$row['code']] ?? ucwords(str_replace('_',' ',$row['code']));
+    }
+    if (trim($row['name'])==='') $row['name']='Activity #'.(int)$row['id'];
+    return $row;
+}
+function activityCatalogue(bool $activeOnly=true): array {
+    global $pdo;
+    $sql='SELECT * FROM hms_services '.($activeOnly?'WHERE is_active=1 ORDER BY name':'ORDER BY id');
+    return array_map('activityRow',$pdo->query($sql)->fetchAll());
+}
 function servicesForIds(array $ids): array {
     global $pdo;
     foreach($ids as $value) if (!(is_int($value) || is_string($value)) || !ctype_digit((string)$value) || (int)$value<1) throw new DomainException('Invalid extra activity.');
@@ -112,7 +129,7 @@ function servicesForIds(array $ids): array {
     if (count($ids)>30) throw new DomainException('Too many services selected.');
     $q=$pdo->prepare('SELECT * FROM hms_services WHERE is_active=1 AND id IN ('.implode(',',array_fill(0,count($ids),'?')).')');$q->execute($ids);$rows=$q->fetchAll();
     if (count($rows)!==count($ids)) throw new DomainException('Unavailable service selected.');
-    return $rows;
+    return array_map('activityRow',$rows);
 }
 function createBooking(array $data): int {
     global $pdo;
@@ -222,8 +239,8 @@ function sendSms(string $recipient,string $message,?int $bookingId=null,string $
 }
 function bookingExtras(int $id): array {
     global $pdo;
-    $q=$pdo->prepare('SELECT s.name,bs.quantity,bs.line_total FROM hms_booking_services bs JOIN hms_services s ON s.id=bs.service_id WHERE bs.booking_id=? ORDER BY bs.id');
-    $q->execute([$id]);return $q->fetchAll();
+    $q=$pdo->prepare('SELECT s.id,s.code,s.name,bs.quantity,bs.line_total FROM hms_booking_services bs JOIN hms_services s ON s.id=bs.service_id WHERE bs.booking_id=? ORDER BY bs.id');
+    $q->execute([$id]);return array_map('activityRow',$q->fetchAll());
 }
 function pendingRefundAmount(int $id): float {
     global $pdo;
