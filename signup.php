@@ -45,7 +45,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $email = strtolower(trim($emailRaw));
 
-        $phone = trim($phoneRaw);
+        $phone = customerPhone($phoneRaw) ?? trim($phoneRaw);
 
         $password = $passwordRaw;
 
@@ -78,17 +78,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // PHONE VALIDATION
 
-        elseif (
-            !preg_match(
-                '/\A\+[1-9][0-9]{7,14}\z/',
-                $phone
-            )
-        ) {
-
-            $error = 'Use an international mobile number, e.g. +94771234567.';
-
+        elseif (customerPhone($phone)===null) {
+            $error = 'Enter a Sri Lankan mobile number or a number with its country code.';
         }
-
 
         // PASSWORD VALIDATION
 
@@ -395,10 +387,9 @@ uiHeader('Create account');
             id="phone"
             name="phone"
             type="tel"
-            maxlength="16"
-            pattern="\+[1-9][0-9]{7,14}"
+            maxlength="40"
             placeholder="+94771234567"
-            title="Use international format, for example +94771234567"
+            title="0771234567 or +94771234567"
             aria-describedby="phoneHelp"
             value="<?= h($phone) ?>"
             autocomplete="tel"
@@ -406,7 +397,7 @@ uiHeader('Create account');
         >
 
 
-        <p id="phoneHelp" class="small">Use your own number in international format: +94 followed by the number without its first 0. SMS requires a configured provider.</p>
+        <p id="phoneHelp" class="small">Use 0771234567 or +94771234567. For other countries, include your country code.</p>
 
         <!-- PASSWORD -->
 
