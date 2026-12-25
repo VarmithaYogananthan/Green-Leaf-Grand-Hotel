@@ -1,5 +1,6 @@
 <?php
 require __DIR__.'/config.php';$u=requireGuest();verifyCsrf();
+if (localDemoEnabled()) errorPage('Demo only','Live payments are disabled here.',403);
 $merchant=(string)cfg('payhere_merchant_id');$secret=(string)cfg('payhere_merchant_secret');
 if (!$merchant || !$secret || !str_starts_with((string)cfg('base_url'),'https://')) errorPage('Gateway unavailable','Set an HTTPS public domain and PayHere credentials first.',503);
 $choice=input('payment_choice',10);if(!in_array($choice,['online','card'],true)) $choice='online';
@@ -9,6 +10,7 @@ $id=(int)($_POST['booking_id']??0);$b=viewBooking($id);
 $pdo->beginTransaction();
 try {
     $q=$pdo->prepare('SELECT * FROM hms_bookings WHERE id=? FOR UPDATE');$q->execute([$id]);$b=$q->fetch();
+    if (demoLedger($id)['rows']) throw new DomainException('Demo reservations cannot accept real payments.');
     $held=$b && $b['status']==='held' && strtotime($b['hold_expires_at'])>time();
     $checkout=$b && $b['status']==='checkout_pending';
     if (!$held && !$checkout) throw new DomainException('Booking hold expired or payment not allowed.');

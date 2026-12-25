@@ -85,6 +85,73 @@ function occupied(PDO $pdo, int $roomId,string $cin,string $cout): bool {
     $q=$pdo->prepare("SELECT id FROM hms_bookings WHERE room_id=? AND check_in < ? AND check_out > ? AND (status IN ('confirmed','checked_in','checkout_pending','completed') OR (status='held' AND hold_expires_at>UTC_TIMESTAMP())) LIMIT 1 FOR UPDATE");
     $q->execute([$roomId,$cout,$cin]); return $q->fetchColumn()!==false;
 }
+// Simulations never insert gateway receipts, cash receipts or provider refunds.
+function localDemoEnabled(): bool {
+    return cfg('payhere_sandbox',true)
+        && in_array(parse_url((string)cfg('base_url'),PHP_URL_HOST),['localhost','127.0.0.1','[::1]'],true)
+        && in_array($_SERVER['REMOTE_ADDR']??'', ['127.0.0.1','::1','::ffff:127.0.0.1'],true);
+}
+function demoTable(bool $install=false): bool {
+    global $pdo;
+    static $exists=null;
+    if ($exists===null) {
+        $exists=(bool)$pdo->query("SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='hms_demo_payments'")->fetchColumn();
+    }
+    if (!$exists && $install) {
+        if (!localDemoEnabled() || $pdo->inTransaction()) throw new LogicException('Demo setup unavailable.');
+        $pdo->exec("CREATE TABLE IF NOT EXISTS hms_demo_payments (
+            booking_id BIGINT UNSIGNED NOT NULL, phase VARCHAR(12) NOT NULL,
+            method VARCHAR(48) NOT NULL, amount DECIMAL(12,2) NOT NULL,
+            reference VARCHAR(40) NOT NULL UNIQUE, created_at DATETIME NOT NULL,
+            refunded_at DATETIME NULL, PRIMARY KEY(booking_id,phase),
+            FOREIGN KEY (booking_id) REFERENCES hms_bookings(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        $exists=true;
+    }
+    return $exists;
+}
+function demoLedger(int $id): array {
+    global $pdo;
+    $ledger=['rows'=>[],'paid'=>0.0,'refunded'=>0.0,'net'=>0.0];
+    if (!demoTable()) return $ledger;
+    $q=$pdo->prepare('SELECT * FROM hms_demo_payments WHERE booking_id=? ORDER BY created_at');
+    $q->execute([$id]);
+    foreach ($q as $row) {
+        $ledger['rows'][]=$row;
+        $ledger['paid']+=(float)$row['amount'];
+        if ($row['refunded_at']!==null) $ledger['refunded']+=(float)$row['amount'];
+    }
+    $ledger['net']=round($ledger['paid']-$ledger['refunded'],2);
+    return $ledger;
+}
+function recordDemoPayment(int $id,int $owner,string $method,string $quote): string {
+    global $pdo;
+    if (!localDemoEnabled()) throw new DomainException('Local demo only.');
+    demoTable(true); // DDL must run before the booking transaction.
+    $pdo->beginTransaction();
+    try {
+        $q=$pdo->prepare('SELECT * FROM hms_bookings WHERE id=? AND user_id=? FOR UPDATE');
+        $q->execute([$id,$owner]);
+        $b=$q->fetch();
+        $ledger=demoLedger($id);
+        $checkout=$b && $b['status']==='checkout_pending' && $ledger['rows'];
+        if (!$b || (!$checkout && !canConfirmAtReception($b,time()))) throw new DomainException('This reservation cannot accept a demo payment.');
+        $q=$pdo->prepare('SELECT 1 FROM hms_payments WHERE booking_id=? LIMIT 1');
+        $q->execute([$id]);
+        if ($q->fetchColumn()) throw new DomainException('Existing payment records cannot be combined with a demo.');
+        $due=checkoutDue((float)($checkout?$b['final_total']:$b['total_amount']),$ledger['net']);
+        if ($due<0.01 || $quote!==number_format($due,2,'.','')) throw new DomainException('The balance changed. Review the reservation.');
+        if (!$checkout) confirmReceptionLocked($b);
+        $reference='DEMO-'.strtoupper(bin2hex(random_bytes(8)));
+        $pdo->prepare('INSERT INTO hms_demo_payments(booking_id,phase,method,amount,reference,created_at) VALUES(?,?,?,?,?,UTC_TIMESTAMP())')
+            ->execute([$id,$checkout?'checkout':'booking',$method,$quote,$reference]);
+        $pdo->commit();
+        return $reference;
+    } catch(Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+}
 function paidAmount(int $bookingId): float { global $pdo; $q=$pdo->prepare("SELECT COALESCE(SUM(amount),0) FROM hms_payments WHERE booking_id=? AND status='paid'");$q->execute([$bookingId]);return round((float)$q->fetchColumn(),2); }
 function refundAmount(int $bookingId): float { global $pdo; $q=$pdo->prepare("SELECT COALESCE(SUM(r.amount),0) FROM hms_refunds r JOIN hms_payments p ON p.id=r.payment_id WHERE p.booking_id=? AND r.status='refunded'");$q->execute([$bookingId]);return round((float)$q->fetchColumn(),2); }
 function booking(int $id): ?array {global $pdo; $q=$pdo->prepare('SELECT b.*,r.room_number,r.room_name FROM hms_bookings b JOIN hms_rooms r ON r.id=b.room_id WHERE b.id=?');$q->execute([$id]);return $q->fetch()?:null;}
@@ -254,7 +321,9 @@ function netPaidAmount(int $id): float {
 }
 function bookingMessage(array $b,string $event): string {
     $id=(int)$b['id'];
-    return reservationMessage($b,bookingExtras($id),$event,netPaidAmount($id),refundAmount($id),pendingRefundAmount($id),
+    $demo=demoLedger($id);
+    $prefix=$demo['rows'] ? "DEMO PAYMENT ONLY. No real money moved.\n" : '';
+    return $prefix.reservationMessage($b,bookingExtras($id),$event,netPaidAmount($id)+$demo['net'],refundAmount($id)+$demo['refunded'],pendingRefundAmount($id),
         (string)cfg('check_in_time','14:00'),(string)cfg('check_out_time','11:00'));
 }
 /** Caller must lock booking row in a transaction. Refund requests never claim cash was returned. */
@@ -264,6 +333,7 @@ function cancelLockedBooking(array $b,string $reason): void {
     if (trim($reason)==='') throw new DomainException('Cancellation reason required.');
     $id=(int)$b['id'];
     $pdo->prepare("UPDATE hms_bookings SET status='cancelled',hold_expires_at=NULL,cancelled_at=UTC_TIMESTAMP(),cancellation_reason=?,final_total=0 WHERE id=?")->execute([$reason,$id]);
+    if (demoTable()) $pdo->prepare('UPDATE hms_demo_payments SET refunded_at=UTC_TIMESTAMP() WHERE booking_id=? AND refunded_at IS NULL')->execute([$id]);
     $pdo->prepare("INSERT IGNORE INTO hms_refunds(payment_id,amount,status) SELECT id,amount,'pending' FROM hms_payments WHERE booking_id=? AND status='paid'")->execute([$id]);
 }
 /** Caller must hold booking row lock. No fake cash receipt is inserted. */
