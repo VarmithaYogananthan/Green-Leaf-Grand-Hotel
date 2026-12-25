@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__.'/config.php';
+require_once __DIR__.'/stay-guide.php';
 $user=requireCustomer();
 $flow=$_SESSION['booking_flow']??null;
 if (!$flow || (int)($flow['user_id']??0)!==(int)$user['id'] || !($room=activeRoom((int)$flow['room_id']))) redirect('rooms.php');
@@ -108,7 +109,7 @@ uiHeader('Extra Activities');
                 <label>
                 <span class="extra-photo" style="--position:<?= $positions[$iconCode] ?? '85.68% 99.5%' ?>">
                     <?php if (isset($photos[$iconCode])): ?>
-                    <img loading="lazy" alt="" referrerpolicy="no-referrer" src="https://images.unsplash.com/photo-<?=h($photos[$iconCode])?>?auto=format&amp;fit=crop&amp;w=800&amp;q=75" onerror="this.remove()">
+                    <img loading="lazy" alt="" referrerpolicy="no-referrer" src="<?=h(glExtra($service)['photo'])?>" data-fallback="https://images.unsplash.com/photo-<?=h($photos[$iconCode])?>?auto=format&amp;fit=crop&amp;w=800&amp;q=75" onerror="this.onerror=null;this.src=this.dataset.fallback">
                     <?php endif; ?>
                 </span>
                 <span class="extra-copy">
@@ -117,7 +118,7 @@ uiHeader('Extra Activities');
                     <input type="checkbox" name="services[]" value="<?= $id ?>" data-cents="<?= $cents ?>" <?= $checked ? 'checked' : '' ?>>
                 </span>
                 <strong class="extra-name"><?= h(['Spa'=>'Spa & Wellness','Gym'=>'Fitness Gym'][$name] ?? $name) ?></strong>
-                <span class="extra-price"><?= money($cents/100) ?></span>
+                <small><?=h(glExtra($service)['location'])?></small><span class="extra-price"><?= money($cents/100) ?></span>
                 <small><?= $nightly ? money((float)$service['price']).' × '.$nights.($nights===1?' night':' nights') : 'Per booking' ?></small>
                 </span>
                 </label>
@@ -129,7 +130,7 @@ uiHeader('Extra Activities');
         <?php endforeach; ?>
         <?php if (!$services): ?><p class="alert">No activities are available for this stay. You can continue with your room.</p><?php endif; ?>
     <aside class="panel extra-bill">
-        <h2>Your stay</h2>
+        <h2>Your stay</h2><img src="<?=h(glRoomPhoto($room))?>" style="width:100%;max-height:145px;object-fit:cover;border-radius:12px" alt="Room preview"><p><?=h(GL_LEVELS[glLevel($room)])?></p>
         <strong><?= h((string)$room['room_type']) ?> · Room <?= h((string)$room['room_number']) ?></strong>
         <p class="small"><?= h($flow['check_in']) ?> → <?= h($flow['check_out']) ?></p>
         <div class="bill-line"><span>Room · <?= $nights ?> <?= $nights===1?'night':'nights' ?></span><strong><?= money($roomTotal) ?></strong></div>

@@ -8,7 +8,10 @@ declare(strict_types=1);
 // ==========================================
 
 require __DIR__ . '/config.php';
+require_once __DIR__.'/otp-status.php';
+require_once __DIR__.'/stay-guide.php';
 
+header('Cache-Control: no-store, private');
 $adminPortal = defined('HOTEL_ADMIN_LOGIN') && HOTEL_ADMIN_LOGIN;
 if (!$adminPortal && ($_GET['portal'] ?? '') === 'admin' && !isset($_GET['room_id']) && $_SERVER['REQUEST_METHOD'] === 'GET') {
     redirect('admin_login.php');
@@ -45,14 +48,22 @@ if ($existingUser = guest()) {
 
 // 2. INITIAL VARIABLES
 
-$error = '';
+$error = isset($_GET['expired']) ? 'This sign-in form expired. Please enter your details again.' : '';
 $email = '';
+$waitSeconds=0;
 
 
 // 3. HANDLE LOGIN FORM
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
+    // Discard stale submissions. Never replay credentials or skip CSRF validation.
+    if (!is_string($_POST['csrf'] ?? null) || !is_string($_SESSION['csrf'] ?? null)
+        || $_SESSION['csrf'] === '' || !hash_equals($_SESSION['csrf'], $_POST['csrf'])) {
+        $freshPage = $adminPortal ? 'admin_login.php' : 'login.php';
+        header('Location: '.$freshPage.'?expired=1'.($roomId ? '&room_id='.$roomId : ''), true, 303);
+        exit;
+    }
     // CSRF protection
     verifyCsrf();
 
@@ -236,17 +247,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                             $userId = (int)$user['id'];
 
-                            // Clear stale OTP session
-
-                            unset(
-                                $_SESSION['otp_user_id']
-                            );
-
-
-                            // ==================================
-                            // BEGIN OTP TRANSACTION
-                            // ==================================
-
+                            $portal=$adminPortal?'admin':'customer';
+                            $sameSession=(int)($_SESSION['otp_user_id']??0)===$userId
+                                && ($_SESSION['otp_portal']??'')===$portal;
                             $pdo->beginTransaction();
 
 
@@ -278,35 +281,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             // OTP COOLDOWN CHECK
                             // ==================================
 
-                            $stmt = $pdo->prepare(
-                                "SELECT id
-
-                                 FROM hms_otps
-
-                                 WHERE user_id = ?
-
-                                 AND created_at >
-                                     DATE_SUB(
-                                         UTC_TIMESTAMP(),
-                                         INTERVAL 60 SECOND
-                                     )
-
-                                 LIMIT 1"
-                            );
-
-                            $stmt->execute([$userId]);
-
-
-                            if ($stmt->fetchColumn()) {
-
+                            $recent=glLatestChallenge($pdo,$userId);
+                            $waitSeconds=(int)$recent['remaining'];
+                            if ($sameSession && $recent['usable'] && (int)$recent['id']===(int)($_SESSION['gl_otp_id']??0)) {
                                 $pdo->rollBack();
-
-                                $error =
-                                    'Please wait 60 seconds before requesting another OTP.';
-
+                                redirect('verify_otp.php');
+                            }
+                            if ($waitSeconds>0) {
+                                $pdo->rollBack();
+                                $error='A code was requested recently. Please wait before trying again.';
                             } else {
-
-                                // ==================================
+                                unset($_SESSION['otp_user_id'],$_SESSION['otp_portal'],$_SESSION['gl_otp_id']);
                                 // INVALIDATE OLD OTPs
                                 // ==================================
 
@@ -428,7 +413,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                     $_SESSION['otp_user_id'] =
                                         $userId;
 
-                                    $_SESSION['otp_portal'] = $adminPortal ? 'admin' : 'customer';
+                                    $_SESSION['otp_portal']=$portal;
+                                    $_SESSION['gl_otp_id']=$otpId;
 
 
                                     // Clear session attempts
@@ -478,8 +464,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 )->execute([$otpId]);
 
 
-                                $error =
-                                    'Unable to send OTP email. Please try again later.';
+                                $error=glDeliveryHint($pdo,(string)$user['email']);
+                                $waitSeconds=(int)glLatestChallenge($pdo,$userId)['remaining'];
 
                             }
 
@@ -539,13 +525,6 @@ uiHeader($adminPortal ? 'Administrator Login' : 'Guest Login', $adminPortal);
     box-shadow: 0 10px 35px #00000012;
 }
 
-.staff-panel {
-    display:flex;flex-direction:column;align-items:center;justify-content:center;
-    gap:12px;padding:48px 20px;text-align:center;background:linear-gradient(145deg,#133c31,#082720);color:#f9f3de;
-}
-.staff-panel strong {font: bold 32px Georgia,serif}
-.staff-panel span {font-size:12px;text-transform:uppercase;letter-spacing:3px;color:#edd69d}
-@media(max-width:768px){.staff-panel{padding:20px}.staff-panel img{display:none}.staff-panel strong{font-size:23px}}
 .login-photo {
     position: relative;
     min-height: 570px;
@@ -569,7 +548,9 @@ uiHeader($adminPortal ? 'Administrator Login' : 'Guest Login', $adminPortal);
     right: 0;
     padding: 28px;
     color: #fff;
-    background: linear-gradient(transparent, #210b0be8);
+    background: linear-gradient(transparent, rgba(4,24,19,.92));
+    padding-top: 84px;
+    text-shadow: 0 1px 5px #0009;
     display: flex;
     flex-direction: column;
     gap: 5px;
@@ -607,7 +588,7 @@ uiHeader($adminPortal ? 'Administrator Login' : 'Guest Login', $adminPortal);
     }
 
     .login-photo-caption {
-        padding: 18px
+        padding: 54px 18px 18px
     }
 }
 
@@ -835,19 +816,21 @@ uiHeader($adminPortal ? 'Administrator Login' : 'Guest Login', $adminPortal);
 
 <div class="login-split">
     <?php if ($adminPortal): ?>
-    <aside class="staff-panel">
-        <img src="image/GreenLeafGrandlogo.png" width="68" height="68" alt="">
-        <strong>Green Leaf Grand</strong>
-        <span>Hotel management</span>
+    <aside class="login-photo" aria-label="Hotel reception">
+        <img src="image/gl-reception.webp" alt="Green Leaf Grand reception desk" loading="eager">
+        <div class="login-photo-caption">
+            <strong>Green Leaf Grand</strong>
+            <span>Hotel management</span>
+        </div>
     </aside>
     <?php else: ?>
     <aside class="login-photo" aria-label="Selected room photo">
-        <img src="<?=h($selectedRoom ? roomImage($selectedRoom) : 'image/guest-room.jpg')?>"
+        <img src="<?=h($selectedRoom ? glRoomPhoto($selectedRoom) : 'image/gl-suite.webp')?>"
             alt="<?=h($selectedRoom ? $selectedRoom['room_type'].' bedroom' : 'Sample bedroom image')?>"
             loading="eager">
         <div class="login-photo-caption">
             <strong><?=h($selectedRoom ? $selectedRoom['room_type'].' - '.$selectedRoom['room_number'] : 'Green Leaf Grand')?></strong>
-            <span><?=h($selectedRoom ? 'First Floor · Room '.$selectedRoom['room_number'] : 'Your comfortable stay begins here.')?></span>
+            <span><?=h($selectedRoom ? GL_LEVELS[glLevel($selectedRoom)].' · Room '.$selectedRoom['room_number'] : 'Your comfortable stay begins here.')?></span>
         </div>
     </aside>
     <?php endif; ?>
@@ -856,7 +839,7 @@ uiHeader($adminPortal ? 'Administrator Login' : 'Guest Login', $adminPortal);
         <div class="login-selected-room" aria-label="Your selected room">
             <span class="tag">Your selected room</span>
             <strong><?=h($selectedRoom['room_type'])?> - <?=h($selectedRoom['room_number'])?></strong>
-            <span>First Floor · <?=money($selectedRoom['price_per_night'])?> / night</span>
+            <span><?=h(GL_LEVELS[glLevel($selectedRoom)])?> · <?=money($selectedRoom['price_per_night'])?> / night</span>
             <small>After email OTP, continue booking this exact room.</small>
         </div>
         <?php endif; ?>
@@ -971,7 +954,7 @@ uiHeader($adminPortal ? 'Administrator Login' : 'Guest Login', $adminPortal);
 
             <!-- LOGIN BUTTON -->
 
-            <button type="submit" class="login-button">
+            <button type="submit" class="login-button" id="glSendCode" data-wait="<?=$waitSeconds?>">
 
                 Send Email OTP
 
@@ -981,6 +964,25 @@ uiHeader($adminPortal ? 'Administrator Login' : 'Guest Login', $adminPortal);
         </form>
 
 
+        <script>
+        (() => {
+          const button=document.getElementById('glSendCode');
+          const until=Date.now()+1000*Number(button.dataset.wait);
+          let submitting=false;
+          function refresh(){
+            const seconds=Math.max(0,Math.ceil((until-Date.now())/1000));
+            button.disabled=submitting||seconds>0;
+            button.textContent=submitting?'Sending…':seconds?'Try again in '+seconds+'s':'Send Email OTP';
+          }
+          const timer=setInterval(()=>{refresh();if(Date.now()>=until)clearInterval(timer)},500);
+          button.form.addEventListener('submit',event=>{
+            if(submitting || Date.now()<until){event.preventDefault();return;}
+            submitting=true;refresh();
+          });
+          window.addEventListener('pageshow',()=>{submitting=false;refresh()});
+          refresh();
+        })();
+        </script>
         <p class="login-note">
 
             After entering your password,

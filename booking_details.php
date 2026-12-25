@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__.'/config.php';
+require_once __DIR__.'/stay-guide.php';
 require_once __DIR__.'/parking-bays.php';
 expireDueHolds(100);
 $b=viewBooking((int)($_GET['id']??0));$id=(int)$b['id'];$u=guest();
@@ -20,6 +21,7 @@ if (in_array($b['status'],['held','confirmed','checked_in','checkout_pending'],t
 }
 ?>
 <section class="panel">
+    <p><?=h(GL_LEVELS[glLevel($b)])?> · Room <?=h((string)$b['room_number'])?></p>
     <?php if ($b['status']==='confirmed'): ?>
     <div role="status" style="background:#edf7ef;border:1px solid #badac4;border-radius:14px;padding:22px;color:#174e3c">
         <strong>✓ <?= $demo['rows'] ? 'Demo payment successful' : ($due>0?'Pay at reception':'Payment successful') ?></strong>
@@ -44,7 +46,7 @@ if (in_array($b['status'],['held','confirmed','checked_in','checkout_pending'],t
     <h2>Itemized bill</h2>
     <div class="table-scroll"><table><thead><tr><th>Item</th><th>Amount</th></tr></thead><tbody>
         <tr><td>Room charge</td><td><?=money($b['room_amount'])?></td></tr>
-        <?php foreach($extras as $e):?><tr><td><?=h($e['name'])?> ×<?=(int)$e['quantity']?></td><td><?=money($e['line_total'])?></td></tr><?php endforeach;?>
+        <?php foreach($extras as $e):?><tr><td><img src="<?=h(glExtra($e)['photo'])?>" alt="" width="60" height="42" style="vertical-align:middle;object-fit:cover;border-radius:7px"> <?=h($e['name'])?> ×<?=(int)$e['quantity']?></td><td><?=money($e['line_total'])?></td></tr><?php endforeach;?>
         <?php if (!$extras):?><tr><td>No extra activities</td><td><?=money(0)?></td></tr><?php endif;?>
         <?php if($cancelled):?><tr><td>Cancellation adjustment</td><td>-<?=money($original)?></td></tr><?php endif;?>
         <tr><th>Total bill</th><th><?=money($final)?></th></tr>

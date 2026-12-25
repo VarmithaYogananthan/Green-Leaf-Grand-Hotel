@@ -9,7 +9,7 @@ $reconcile=$pdo->query("SELECT p.*,b.reference FROM hms_payments p JOIN hms_book
 $chargebacks=$pdo->query("SELECT p.*,b.reference FROM hms_payments p JOIN hms_bookings b ON b.id=p.booking_id WHERE p.status='chargeback_review' ORDER BY p.id DESC LIMIT 100")->fetchAll();
 $notices=$pdo->query('SELECT booking_id,channel,event_name,status,error_detail,created_at FROM hms_notifications ORDER BY id DESC LIMIT 20')->fetchAll();
 uiHeader('Admin dashboard');?>
-<h1>Hotel management</h1><p><a class="btn" href="staff_management.php">Staff &amp; shift management</a> · <a class="btn" href="reception_qr.php">Reception QR lookup</a></p><p class="small">Only verified admin accounts can change bookings. Phone/walk-in bookings may be confirmed by staff without immediate payment; Local demo payments are listed separately.</p>
+<h1>Hotel management</h1><a class="btn" href="room-rates.php">Room rates</a><p><a class="btn" href="staff_management.php">Staff &amp; shift management</a> · <a class="btn" href="reception_qr.php">Reception QR lookup</a></p><p class="small">Only verified admin accounts can change bookings. Phone/walk-in bookings may be confirmed by staff without immediate payment; Local demo payments are listed separately.</p>
 <?php
 $samples=['pool'=>1000,'spa'=>3500,'gym'=>750,'parking'=>500,'breakfast'=>1000,'lunch'=>1500,'dinner'=>2000];
 $missing=[];

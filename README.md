@@ -2,6 +2,8 @@
 
 PHP 8.1+ / MariaDB or MySQL hotel reservation project. Includes a room catalog, guest/admin login with email OTP, three-step booking flow, temporary room holds, service selections, booking details, administration, staff shifts and completed-stay reviews.
 
+See the [database setup and verification guide](database/README.md) for a clean install. The optional demo contains 14 sample rooms and seven activities, with no guest accounts. Existing installations should keep their data.
+
 ## Quick start (Docker Desktop)
 
 1. Copy .env.example to .env and generate a random JWT secret of at least 32 characters. Example: `openssl rand -hex 32` (or use the PHP command below).
@@ -63,7 +65,7 @@ Web error display is disabled to avoid exposing passwords and reset links in sta
 
 ## Reservation, payment and notification update
 
-- Choose multiple active activities on one page; clear/skip or go back before review. The server recalculates prices using nightly/per-booking rates. Existing databases do not need destructive reimport: administrators can add a missing activity (e.g. code **pool**, name **Swimming Pool**), set real pricing and enable it. Fresh database seeds a disabled pool.
+- Choose multiple active activities on one page; clear/skip or go back before review. The server recalculates prices using nightly/per-booking rates. Existing databases do not need destructive reimport: administrators can add a missing activity (e.g. code **pool**, name **Swimming Pool**), set real pricing and enable it. The schema seeds a disabled pool and the optional demo enables it.
 - Online and card choices use PayHere hosted checkout; the customer chooses an available method at PayHere. The gateway requires valid merchant credentials, public HTTPS, verified callback and sandbox/live configuration. No card data is collected by this app. Cash/pay-at-reception confirms an **unpaid** reservation; reception records money actually received at checkout. Disable this policy with private config `allow_pay_at_reception => false` (or `HOTEL_ALLOW_PAY_AT_RECEPTION=false`).
 - Customers and admins can cancel unused held/confirmed reservations; the room is released, final payable bill is zero, and actual prepayments are placed in the refund queue. Refunds must be performed at PayHere/reception and marked complete with the actual reference. Checked-in, checkout-pending and completed stays cannot be cancelled. Delayed or duplicate provider payments are reconciled separately.
 - Booking confirmation, cancellation and completed checkout send the itemized bill, room, booking/confirmation timestamps and stay dates to the guest email and SMS via Twilio. Check-in/out times default to 14:00/11:00 Sri Lanka time; adjust private `check_in_time` and `check_out_time` to actual hotel policy. Neither SMTP acceptance nor Twilio acceptance proves inbox/handset delivery. Docker Mailpit is local only; for Gmail use your authenticated mailbox or verified sender alias and a real App Password. Check the provider activity/bounce logs using the message ID/SMS SID shown under Admin → Recent notification attempts. Admin can retry missing/failed channels independently or explicitly resend both (which may duplicate a message). Keep all credentials private.

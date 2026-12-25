@@ -115,3 +115,13 @@ CREATE TABLE hms_staff_shifts (
  work_description VARCHAR(255) NOT NULL DEFAULT '', shift_status VARCHAR(30) NOT NULL DEFAULT 'scheduled',
  INDEX staff_times(staff_id,starts_at,ends_at), FOREIGN KEY(staff_id) REFERENCES hms_staff(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Simulated checkout only. Real provider transactions stay in hms_payments.
+CREATE TABLE IF NOT EXISTS hms_demo_payments (
+ booking_id BIGINT UNSIGNED NOT NULL, phase VARCHAR(12) NOT NULL,
+ method VARCHAR(48) NOT NULL, amount DECIMAL(12,2) NOT NULL,
+ reference VARCHAR(40) NOT NULL UNIQUE, created_at DATETIME NOT NULL,
+ refunded_at DATETIME NULL, PRIMARY KEY (booking_id,phase),
+ FOREIGN KEY (booking_id) REFERENCES hms_bookings(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
