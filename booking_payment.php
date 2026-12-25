@@ -28,7 +28,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
     try {
         $bookingId=createBooking([
             'user_id'=>(int)$user['id'],'room_id'=>(int)$room['id'],
-            'guest_name'=>$user['name'],'guest_email'=>$user['email'],'guest_phone'=>$user['phone'],
+            'guest_name'=>$user['name'],'guest_email'=>$user['email'],'guest_phone'=>customerPhone((string)$user['phone']) ?? '',
             'check_in'=>$flow['check_in'],'check_out'=>$flow['check_out'],'guests'=>(int)$flow['guests'],
             'source'=>'website','services'=>array_column($services,'id'),
             'expected_total'=>isset($_POST['quoted_total']) && is_numeric($_POST['quoted_total']) ? (float)$_POST['quoted_total'] : -1

@@ -124,9 +124,12 @@ try {
     $review=request('booking_payment.php',null,$sid);
     verifyHttp($review['status']===200 && preg_match('/name="quoted_total" value="([0-9.]+)"/',$review['body'],$m)===1,'server quote displayed');
     $quote=$m[1];
+    // Existing local phone formats must still reserve a room and be usable for SMS.
+    $pdo->prepare('UPDATE hms_users SET phone=? WHERE id=?')->execute([$testPhone,$users[0]]);
     $tampered=request('booking_payment.php',['csrf'=>$csrf,'quoted_total'=>'0.01'],$sid);
     verifyHttp($tampered['status']===200 && str_contains($tampered['body'],'Prices changed'),'tampered bill rejected');
     $id=followBooking(request('booking_payment.php',['csrf'=>$csrf,'quoted_total'=>$quote],$sid));$ids[]=$id;
+    verifyHttp(booking($id)['guest_phone']===customerPhone($testPhone),'international SMS destination saved');
     verifyHttp(count(bookingExtras($id))===2 && booking($id)['status']==='held','booking and activity snapshot stored');
     verifyHttp(request('booking_details.php?id='.$id,null,$other)['status']===403,'other guest cannot read reservation');
     $payments=request('payment.php?id='.$id,null,$sid);
