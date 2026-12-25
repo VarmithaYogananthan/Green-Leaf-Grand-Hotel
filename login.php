@@ -1015,57 +1015,7 @@ uiHeader($adminPortal ? 'Administrator Login' : 'Guest Login');
     </section>
 </div>
 
-<script>
-(() => {
 
-    'use strict';
-
-
-    // GET PASSWORD INPUT
-
-    const passwordInput =
-        document.getElementById('password');
-
-
-    // GET SHOW/HIDE BUTTON
-
-    const toggleButton =
-        document.getElementById('togglePassword');
-
-
-    // SHOW / HIDE PASSWORD
-
-    toggleButton.addEventListener(
-        'click',
-        function() {
-
-
-            const isHidden =
-                passwordInput.type === 'password';
-
-
-            passwordInput.type =
-                isHidden ? 'text' : 'password';
-
-
-            toggleButton.textContent =
-                isHidden ? 'Hide' : 'Show';
-
-
-            toggleButton.setAttribute(
-                'aria-label',
-                isHidden ?
-                'Hide password' :
-                'Show password'
-            );
-
-
-        }
-    );
-
-
-})();
-</script>
 
 
 <?php
@@ -1074,6 +1024,7 @@ uiHeader($adminPortal ? 'Administrator Login' : 'Guest Login');
 // LOGIN PAGE FOOTER
 // ==========================================
 
+require __DIR__.'/password_visibility.php';
 uiFooter();
 
 ?>

@@ -678,43 +678,6 @@ uiHeader('Create account');
     );
 
 
-    // SHOW / HIDE PASSWORD
-
-    document.querySelectorAll(
-        '.toggle-password'
-    ).forEach(button => {
-
-        button.addEventListener(
-            'click',
-            () => {
-
-                const field =
-                    document.getElementById(
-                        button.dataset.target
-                    );
-
-                const hidden =
-                    field.type === 'password';
-
-                field.type =
-                    hidden ? 'text' : 'password';
-
-                button.textContent =
-                    hidden ? 'Hide' : 'Show';
-
-                button.setAttribute(
-                    'aria-label',
-                    (
-                        hidden ? 'Hide' : 'Show'
-                    ) + ' password'
-                );
-
-            }
-        );
-
-    });
-
-
     // FORM SUBMISSION
 
     form.addEventListener(
@@ -748,4 +711,5 @@ uiHeader('Create account');
 </script>
 
 
-<?php uiFooter(); ?>
+<?php require __DIR__.'/password_visibility.php';
+uiFooter(); ?>
