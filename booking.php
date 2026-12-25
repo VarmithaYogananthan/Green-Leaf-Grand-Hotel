@@ -99,6 +99,12 @@ uiHeader('Book Room');
 
         <?php endif; ?>
 
+        <section aria-label="Guest contact" style="overflow-wrap:anywhere;margin:16px 0">
+            <h3>Guest details</h3>
+            <strong><?=h((string)$user['name'])?></strong><br>
+            <?=h((string)$user['email'])?> · <?=h((string)$user['phone'])?>
+            <p class="small">Please bring your NIC or passport for check-in. No ID number is required online.</p>
+        </section>
         <form method="post">
 
             <?= csrfInput() ?>

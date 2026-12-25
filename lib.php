@@ -6,6 +6,36 @@ function redirect(string $path): never { header('Location: '.$path, true, 303); 
 function csrf(): string { if (empty($_SESSION['csrf'])) $_SESSION['csrf']=bin2hex(random_bytes(32)); return $_SESSION['csrf']; }
 function csrfInput(): string { return '<input type="hidden" name="csrf" value="'.h(csrf()).'">'; }
 function verifyCsrf(): void { if ($_SERVER['REQUEST_METHOD']!=='POST' || !isset($_SESSION['csrf']) || !hash_equals($_SESSION['csrf'], (string)($_POST['csrf']??''))) { http_response_code(403); exit('Invalid form token. Refresh and retry.'); } }
+/** Accept Sri Lankan local mobile numbers and international numbers. */
+function customerPhone(string $raw): ?string {
+    if (strlen($raw)>40) return null;
+    $phone=str_replace([' ','-','(',')'],'',trim($raw));
+    if (preg_match('/^07[0-9]{8}$/D',$phone)) return '+94'.substr($phone,1);
+    if (preg_match('/^947[0-9]{8}$/D',$phone)) return '+'.$phone;
+    if (str_starts_with($phone,'+94') && !preg_match('/^\+94[1-9][0-9]{8}$/D',$phone)) return null;
+    return preg_match('/^\+[1-9][0-9]{7,14}$/D',$phone) ? $phone : null;
+}
+function loginAccount(string $identifier,bool $admin): ?array {
+    global $pdo;
+    $columns='SELECT id,name,email,password_hash,role,failed_logins,locked_until FROM hms_users ';
+    if (filter_var($identifier,FILTER_VALIDATE_EMAIL)) {
+        $stmt=$pdo->prepare($columns.'WHERE email=? AND role=? LIMIT 1');
+        $stmt->execute([$identifier,$admin?'admin':'customer']);
+    } else {
+        $phone=customerPhone($identifier);
+        if ($admin || $phone===null) return null;
+        $numbers=[$phone];
+        if (str_starts_with($phone,'+947')) {
+            $numbers[]='0'.substr($phone,3);
+            $numbers[]=substr($phone,1);
+        }
+        // Shared numbers must use email. Never pick an arbitrary account.
+        $stmt=$pdo->prepare($columns."WHERE role='customer' AND phone IN (".implode(',',array_fill(0,count($numbers),'?')).') LIMIT 2');
+        $stmt->execute($numbers);
+    }
+    $matches=$stmt->fetchAll();
+    return count($matches)===1 ? $matches[0] : null;
+}
 function guest(): ?array {
     global $pdo;
     $id=(int)($_SESSION['user_id']??0);

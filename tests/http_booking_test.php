@@ -45,6 +45,22 @@ try {
         $uid=(int)$pdo->lastInsertId();$users[]=$uid;$sessions[]=sessionFor($uid,$role);
     }
     [[$sid,$csrf],[$other,$otherCsrf],[$admin,$adminCsrf]]=$sessions;
+    verifyHttp(customerPhone('077 123 4567')==='+94771234567' && customerPhone('+94 77-123-4567')==='+94771234567' && customerPhone('abc')===null,'normalize customer phone');
+    verifyHttp(loginAccount('0770000000',false)===null,'shared numbers require email');
+    $testPassword=bin2hex(random_bytes(14)).'X!';
+    $testPhone='07'.random_int(10000000,99999999);
+    $pdo->prepare('UPDATE hms_users SET phone=?,password_hash=? WHERE id=?')->execute([customerPhone($testPhone),password_hash($testPassword,PASSWORD_DEFAULT),$users[0]]);
+    $account=loginAccount($testPhone,false);
+    verifyHttp((int)$account['id']===$users[0] && loginAccount($testPhone,true)===null,'phone login belongs to customer only');
+    verifyHttp((int)loginAccount($account['email'],false)['id']===$users[0],'email fallback');
+    $anon=bin2hex(random_bytes(24));
+    $token=bin2hex(random_bytes(32));
+    session_id($anon);session_start();$_SESSION=['csrf'=>$token];session_write_close();
+    $response=request('login.php',['email'=>$testPhone,'password'=>$testPassword,'csrf'=>$token],$anon);
+    verifyHttp($response['location']==='verify_otp.php','phone and password require email OTP');
+    $otpCheck=$pdo->prepare("SELECT COUNT(*) FROM hms_notifications WHERE event_name='otp' AND recipient=? AND status='sent'");
+    $otpCheck->execute([$account['email']]);
+    verifyHttp((int)$otpCheck->fetchColumn()===1,'OTP sent to registered email');
     $snapshot=$pdo->query("SELECT id,price FROM hms_services WHERE code IN ('pool','spa') ORDER BY id")->fetchAll(PDO::FETCH_KEY_PAIR);
     verifyHttp(count($snapshot)===2,'sample activities available');
     [$first,$second]=array_keys($snapshot);
@@ -74,6 +90,8 @@ try {
     verifyHttp(request('booking.php?room_id='.$room['id'])['status']===303,'anonymous booking requires auth');
     verifyHttp(request('booking.php',['room_id'=>$room['id'],'check_in'=>$in,'check_out'=>$out,'guests'=>1,'csrf'=>'bad'],$sid)['status']===403,'invalid form token rejected');
     verifyHttp(request('booking.php',['room_id'=>$room['id'],'check_in'=>$in,'check_out'=>$out,'guests'=>1,'csrf'=>$csrf],$sid)['location']==='booking_activities.php','stay selection');
+    $contact=request('booking.php?room_id='.$room['id'],null,$sid);
+    verifyHttp(str_contains($contact['body'],$account['email']) && str_contains($contact['body'],customerPhone($testPhone)),'guest contact displayed');
     $picker=request('booking_activities.php',null,$sid);
     verifyHttp($picker['status']===200 && str_contains($picker['body'],'Review booking') && str_contains($picker['body'],'</html>'),'complete activity picker rendered');
     verifyHttp(str_contains($picker['body'],'images.unsplash.com/photo-') && str_contains($picker['body'],'View details') && is_file(dirname(__DIR__).'/activity-photos.webp'),'activity gallery with offline fallback');
@@ -109,7 +127,8 @@ try {
     request('customer_booking_action.php',['csrf'=>$csrf,'booking_id'=>$id,'action'=>'pay_at_reception'],$sid);
     verifyHttp(booking($id)['status']==='confirmed' && paidAmount($id)===0.0,'reception confirmation is unpaid');
     verifyHttp(request('admin_action.php',['csrf'=>$csrf,'booking_id'=>$id,'action'=>'checkin'],$sid)['status']===403,'customer cannot use admin check-in');
-    request('admin_action.php',['csrf'=>$adminCsrf,'booking_id'=>$id,'action'=>'checkin'],$admin);
+    request('admin_action.php',['csrf'=>$adminCsrf,'booking_id'=>$id,'action'=>'checkin','id_checked'=>'1'],$admin);
+    verifyHttp($pdo->query("SELECT detail FROM hms_audit WHERE action='checkin' AND booking_id=".(int)$id)->fetchColumn()==='ID checked in person','record verification without ID number');
     verifyHttp(booking($id)['status']==='checked_in','staff checked in');
     request('customer_booking_action.php',['csrf'=>$csrf,'booking_id'=>$id,'action'=>'cancel','reason'=>'no'],$sid);
     verifyHttp(booking($id)['status']==='checked_in','customer cannot cancel stayed booking');
@@ -168,6 +187,10 @@ try {
         $pdo->prepare('DELETE FROM hms_payments WHERE booking_id=?')->execute([$id]);
         $pdo->prepare('DELETE FROM hms_booking_services WHERE booking_id=?')->execute([$id]);
         $pdo->prepare('DELETE FROM hms_bookings WHERE id=?')->execute([$id]);
+    }
+    foreach($users as $uid) {
+        $pdo->prepare('DELETE FROM hms_otps WHERE user_id=?')->execute([$uid]);
+        $pdo->prepare("DELETE FROM hms_notifications WHERE event_name='otp' AND recipient=(SELECT email FROM hms_users WHERE id=?)")->execute([$uid]);
     }
     foreach($users as $uid)$pdo->prepare('DELETE FROM hms_users WHERE id=?')->execute([$uid]);
     foreach($sessions as [$sid,$csrf])@unlink(getenv('HOTEL_TEST_SESSION_DIR').'/sess_'.$sid);

@@ -105,48 +105,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // VALIDATE EMAIL AND PASSWORD INPUT
             // ==================================
 
-            if (
-                strlen($email) > 190 ||
-                !filter_var(
-                    $email,
-                    FILTER_VALIDATE_EMAIL
-                ) ||
-                $password === ''
-            ) {
-
-                $error = 'Invalid email or password.';
-
+            $invalid=$adminPortal ? 'Invalid email or password.' : 'Invalid email, phone number or password. If you share a phone number, use your email.';
+            if (strlen($email)>190 || $email==='' || $password==='') {
+                $error=$invalid;
             } else {
-
                 try {
+                    $user=loginAccount($email,$adminPortal);
 
-                    // ==================================
-                    // FIND CUSTOMER
-                    // ==================================
-
-                    $stmt = $pdo->prepare(
-                        "SELECT
-                            id,
-                            name,
-                            email,
-                            password_hash,
-                            role,
-                            failed_logins,
-                            locked_until
-
-                         FROM hms_users
-
-                         WHERE email = ?
-
-                         LIMIT 1"
-                    );
-
-                    $stmt->execute([$email]);
-
-                    $user = $stmt->fetch();
-
-
-                    // ==================================
                     // CHECK DATABASE ACCOUNT LOCK
                     // ==================================
 
@@ -247,7 +212,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         }
 
 
-                        $error = 'Invalid email or password.';
+                        $error = $invalid;
 
                     }
 
@@ -947,13 +912,14 @@ uiHeader($adminPortal ? 'Administrator Login' : 'Guest Login', $adminPortal);
 
             <label for="email">
 
-                Email Address
+                <?= $adminPortal ? 'Email Address' : 'Email or phone number' ?>
 
             </label>
 
 
-            <input type="email" name="email" id="email" placeholder="Enter your email" value="<?= h($email) ?>"
-                autocomplete="email" maxlength="190" required>
+            <input type="<?= $adminPortal ? 'email' : 'text' ?>" name="email" id="email" placeholder="<?= $adminPortal ? 'Enter your email' : 'Email or 077 123 4567' ?>"  value="<?= h($email) ?>"
+                autocomplete="username" maxlength="190" required>
+            <?php if (!$adminPortal): ?><small>We send the login code to your registered email. For shared numbers, use your email to sign in.</small><?php endif; ?>
 
 
             <!-- PASSWORD -->

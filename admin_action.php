@@ -107,7 +107,8 @@ try {
         if(checkoutDue((float)$b['final_total'],netPaidAmount($bookingId)+$demo['net'])>0.001)throw new DomainException('Collect remaining balance before completing checkout.');
         $pdo->prepare("UPDATE hms_bookings SET status='completed',checked_out_at=UTC_TIMESTAMP() WHERE id=?")->execute([$bookingId]);$notifyId=$bookingId;$notifyEvent='completed';
     }
-    audit((int)$admin['id'],$bookingId,$action);$pdo->commit();flash('Booking action saved.','success');
+    $detail=$action==='checkin' ? (($_POST['id_checked']??'')==='1' ? 'ID checked in person' : 'ID check not recorded') : '';
+    audit((int)$admin['id'],$bookingId,$action,$detail);$pdo->commit();flash('Booking action saved.','success');
  } elseif(in_array($action,['retry_notice','resend_notice'],true)) {
     $b=booking($bookingId);
     if (!$b || !in_array($b['status'],['confirmed','cancelled','completed'],true)) throw new DomainException('This booking has no current notification to retry.');
