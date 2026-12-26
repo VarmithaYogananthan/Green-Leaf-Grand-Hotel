@@ -22,4 +22,12 @@ try {
 } finally {
     $pdo->prepare('DELETE FROM hms_bookings WHERE id=?')->execute([$id]);
 }
+require_once dirname(__DIR__).'/greenleaf_hr.php';
+check(glCents('50000.01')===5000001 && glDecimal(5000001)==='50000.01','salary integer cents');
+check(glHours('22:00:00','06:00:00')==='8h 0m','overnight working hours');
+check(glLocalDateTime('2027-01-01T08:00')==='2027-01-01 08:00:00','local attendance date');
+foreach(['-0.01','1.234','a'] as $invalid){try{glCents($invalid);throw new RuntimeException('Invalid amount accepted');}catch(DomainException $e){}}
+if(getenv('HOTEL_CI_TEST')==='1'){
+    check((int)$pdo->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('gl_staff_profiles','gl_salary_months','gl_salary_payments','gl_staff_attendance')")->fetchColumn()===4,'payroll schema ready');
+}
 echo "Database tests passed\n";
