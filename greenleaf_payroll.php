@@ -58,11 +58,13 @@ $paid=glCents((string)($payRow['actual_paid']??'0'));
 $demoPaid=glCents((string)($payRow['demo_paid']??'0'));
 $demoSalary=glCents((string)($payRow['demo_salary']??$profile['monthly_salary']??'0'));
 $remaining=max(0,$salary-$paid);$demoRemaining=max(0,$demoSalary-$demoPaid);
+$sample=$selected && glIsSampleStaff((string)$selected['staff_code']);
 uiHeader('Staff payroll & attendance');
 ?>
 <?php $glAdminPage='gl-payroll'; require __DIR__.'/greenleaf_admin_shell.php'; ?>
 <p><a href="admin_dashboard.php?month=<?=h($month)?>#gl-payroll">← Admin dashboard / payroll</a> · <a href="staff_management.php">Shift roster</a> · <a href="greenleaf_admin_search.php">Search records</a></p>
 <h1>Staff payroll &amp; attendance</h1>
+<?php if($sample):?><p class="small">Sample staff — fictional profile for the local project. Only demo card payments are permitted; no actual salary payout can be recorded.</p><?php endif;?>
 <?php if($error):?><p class="alert error"><?=h($error)?></p><?php endif;?>
 <form class="panel gl-filter-row" method="get"><label>Staff member<select name="staff_id" required><?php foreach($staff as $s):?><option value="<?=(int)$s['id']?>" <?=$staffId===(int)$s['id']?'selected':''?>><?=h((string)$s['staff_code'].' · '.(string)$s['full_name'])?></option><?php endforeach;?></select></label><label>Month<input type="month" name="month" value="<?=h($month)?>" required></label><button>Open staff record</button></form>
 <?php if($selected):?>
@@ -72,19 +74,30 @@ uiHeader('Staff payroll & attendance');
 <p class="small">Scheduled work: <?=h(glHours($profile['start_time']??null,$profile['end_time']??null))?>. Overnight shifts are supported. Breaks are not deducted automatically.</p>
 <button>Save work hours &amp; salary</button></form></section>
 <section class="panel" id="pay"><h2>Salary payment · <?=h($month)?></h2>
-<div class="gl-metrics"><div class="gl-metric"><small>Salary</small><strong><?=glSignedMoney($salary)?></strong></div><div class="gl-metric"><small>Actual paid</small><strong><?=glSignedMoney($paid)?></strong></div><div class="gl-metric"><small>Actual remaining</small><strong><?=glSignedMoney($remaining)?></strong></div><?php if(glDemoPayrollEnabled()||$demoPaid):?><div class="gl-metric"><small>Demo remaining (separate)</small><strong><?=glSignedMoney($demoRemaining)?></strong></div><?php endif;?></div>
+<div class="gl-metrics">
+<?php if($sample):?>
+<div class="gl-metric"><small>Sample monthly salary</small><strong><?=glSignedMoney($demoSalary)?></strong></div>
+<div class="gl-metric"><small>Demo paid</small><strong><?=glSignedMoney($demoPaid)?></strong></div>
+<div class="gl-metric"><small>Demo remaining</small><strong><?=glSignedMoney($demoRemaining)?></strong></div>
+<?php else:?>
+<div class="gl-metric"><small>Salary</small><strong><?=glSignedMoney($salary)?></strong></div><div class="gl-metric"><small>Actual paid</small><strong><?=glSignedMoney($paid)?></strong></div><div class="gl-metric"><small>Actual remaining</small><strong><?=glSignedMoney($remaining)?></strong></div><?php if(glDemoPayrollEnabled()||$demoPaid):?><div class="gl-metric"><small>Demo remaining (separate)</small><strong><?=glSignedMoney($demoRemaining)?></strong></div><?php endif;?>
+<?php endif;?>
+</div>
+<?php if(!$sample):?>
 <?php if($remaining>0 && $payRow):?>
 <h3>Record actual payout</h3><p>Use this only after salary has been paid outside the hotel system. This form does not transfer money.</p>
 <form method="post"><?=csrfInput()?><input type="hidden" name="action" value="payment"><input type="hidden" name="mode" value="actual"><input type="hidden" name="staff_id" value="<?=$staffId?>"><input type="hidden" name="month" value="<?=h($month)?>"><input type="hidden" name="request_key" value="<?=bin2hex(random_bytes(16))?>">
 <div class="fields"><label>Payment method<select name="method"><option value="card">Card / external card payout</option><option value="bank_transfer">Bank transfer</option><option value="cash">Cash</option></select></label><label>Amount (LKR)<input name="amount" type="number" min=".01" max="<?=glDecimal($remaining)?>" step=".01" value="<?=glDecimal($remaining)?>" required></label><label>Verified receipt reference<input name="receipt" maxlength="100" minlength="3" required placeholder="Actual transaction / cash receipt ID"></label></div>
 <label><input type="checkbox" name="verified" value="yes" required> I verified that this payout has actually been completed.</label><button>Record salary payment</button></form>
 <?php else:?><p><?=$remaining===0?'No actual salary balance to pay for this month.':'Set an eligible staff salary before paying.'?></p><?php endif;?>
+<?php endif;?>
 <?php if(glDemoPayrollEnabled() && $demoRemaining>0 && $payRow):?>
 <h3>Demo salary card payment</h3>
 <p class="small">Local test only — no real transfer. No card number or CVV is collected.</p>
 <form method="post"><?=csrfInput()?><input type="hidden" name="action" value="payment"><input type="hidden" name="mode" value="demo"><input type="hidden" name="method" value="card"><input type="hidden" name="staff_id" value="<?=$staffId?>"><input type="hidden" name="month" value="<?=h($month)?>"><input type="hidden" name="request_key" value="<?=bin2hex(random_bytes(16))?>">
 <div class="fields"><label>Test card<input readonly value="DEMO •••• 4242"></label><label>Demo amount (LKR)<input type="number" name="amount" min=".01" max="<?=glDecimal($demoRemaining)?>" step=".01" value="<?=glDecimal($demoRemaining)?>" required></label></div><button>Pay with demo card</button></form>
-<?php endif;?>
+<?php elseif($sample && glDemoPayrollEnabled()):?><p><?= $demoRemaining===0?'Demo salary fully paid for this month.':'Set a sample salary before paying.' ?></p>
+<?php elseif($sample):?><p>Demo payments are only available on localhost.</p><?php endif;?>
 </section>
 <section class="panel gl-searchable" id="attendance"><h2>Actual staff attendance</h2>
 <p class="small">Enter Sri Lanka local time. Saving the same arrival date updates that day's attendance; it does not create a duplicate record.</p>

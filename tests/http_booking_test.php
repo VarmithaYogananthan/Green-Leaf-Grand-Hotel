@@ -118,6 +118,41 @@ try {
         $pdo->prepare("DELETE FROM hms_audit WHERE admin_id=? AND booking_id IS NULL")->execute([$users[2]]);
     }
 
+    // Sample roster is opt-in, administrator-only, idempotent and demo-payment-only.
+    verifyHttp((int)$pdo->query("SELECT COUNT(*) FROM hms_staff WHERE staff_code LIKE 'GL-SAMPLE-%'")->fetchColumn()===0,'clean sample roster fixture');
+    $seed=['csrf'=>$adminCsrf,'action'=>'seed_samples'];
+    try {
+        verifyHttp(request('greenleaf_staff_details.php',array_replace($seed,['csrf'=>$csrf]),$sid)['status']===403,'customer cannot seed staff');
+        $actualBefore=glRevenue($pdo,$month);
+        verifyHttp(request('greenleaf_staff_details.php',$seed,$admin)['location']==='admin_dashboard.php#staff-details','add ten sample staff');
+        $sampleRows=$pdo->query("SELECT s.id,s.staff_code,p.monthly_salary,p.start_time,p.end_time FROM hms_staff s JOIN gl_staff_profiles p ON p.staff_id=s.id WHERE s.staff_code LIKE 'GL-SAMPLE-%' ORDER BY s.staff_code")->fetchAll();
+        verifyHttp(count($sampleRows)===10 && glCents((string)$sampleRows[0]['monthly_salary'])===9500000,'sample profiles and monthly salary');
+        verifyHttp(glHours($sampleRows[6]['start_time'],$sampleRows[6]['end_time'])==='8h 0m','sample overnight shift');
+        verifyHttp((int)$pdo->query("SELECT COUNT(*) FROM hms_staff_shifts sh JOIN hms_staff s ON s.id=sh.staff_id WHERE s.staff_code LIKE 'GL-SAMPLE-%'")->fetchColumn()===10,'ten planned sample shifts');
+        verifyHttp((int)$pdo->query("SELECT COUNT(*) FROM gl_staff_attendance a JOIN hms_staff s ON s.id=a.staff_id WHERE s.staff_code LIKE 'GL-SAMPLE-%'")->fetchColumn()===0,'no fabricated attendance');
+        verifyHttp(request('greenleaf_staff_details.php',$seed,$admin)['status']===303,'repeated sample import');
+        verifyHttp((int)$pdo->query("SELECT COUNT(*) FROM hms_staff WHERE staff_code LIKE 'GL-SAMPLE-%'")->fetchColumn()===10,'no duplicate sample staff');
+        $sampleId=(int)$sampleRows[0]['id'];
+        $samplePage=request('greenleaf_payroll.php?staff_id='.$sampleId.'&month='.$month,null,$admin);
+        verifyHttp(str_contains($samplePage['body'],'Sample staff') && str_contains($samplePage['body'],'Pay with demo card') && !str_contains($samplePage['body'],'Record actual payout'),'sample payroll shows demo only');
+        $samplePay=['csrf'=>$adminCsrf,'action'=>'payment','staff_id'=>$sampleId,'month'=>$month,'mode'=>'actual','method'=>'card','amount'=>'20000.00','request_key'=>bin2hex(random_bytes(16)),'verified'=>'yes','receipt'=>'SAMPLE-CI'];
+        verifyHttp(str_contains(request('greenleaf_payroll.php',$samplePay,$admin)['body'],'Sample staff accept demo payments only'),'actual payout blocked for sample staff');
+        $samplePay['mode']='demo';$samplePay['request_key']=bin2hex(random_bytes(16));
+        verifyHttp(request('greenleaf_payroll.php',$samplePay,$admin)['status']===303,'sample demo card pays salary');
+        $sampleRow=array_values(array_filter(glPayrollRows($pdo,$month),fn($r)=>(int)$r['id']===$sampleId))[0];
+        verifyHttp(glCents((string)$sampleRow['demo_salary'])-glCents((string)$sampleRow['demo_paid'])===7500000 && glCents((string)$sampleRow['actual_paid'])===0 && glRevenue($pdo,$month)===$actualBefore,'sample demo balance reduced, actual ledger unchanged');
+        $dashboard=request('admin_dashboard.php?month='.$month,null,$admin);
+        verifyHttp(str_contains($dashboard['body'],'10 sample staff') && str_contains($dashboard['body'],'Demo salary remaining') && str_contains($dashboard['body'],'75,000.00'),'sample staff and updated outstanding salary shown');
+    } finally {
+        $sampleIds=$pdo->query("SELECT id FROM hms_staff WHERE staff_code LIKE 'GL-SAMPLE-%'")->fetchAll(PDO::FETCH_COLUMN);
+        foreach($sampleIds as $sampleId){
+            foreach(['gl_salary_payments','gl_salary_months','gl_staff_attendance','gl_staff_profiles','hms_staff_shifts','hms_staff_services'] as $table)
+                $pdo->prepare('DELETE FROM '.$table.' WHERE staff_id=?')->execute([$sampleId]);
+            $pdo->prepare('DELETE FROM hms_staff WHERE id=?')->execute([$sampleId]);
+        }
+        $pdo->prepare("DELETE FROM hms_audit WHERE admin_id=? AND booking_id IS NULL")->execute([$users[2]]);
+    }
+
     verifyHttp(customerPhone('077 123 4567')==='+94771234567' && customerPhone('+94 77-123-4567')==='+94771234567' && customerPhone('abc')===null,'normalize customer phone');
     verifyHttp(loginAccount('0770000000',false)===null,'shared numbers require email');
     $testPassword=bin2hex(random_bytes(14)).'X!';

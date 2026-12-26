@@ -1,11 +1,13 @@
 <?php
 require __DIR__.'/config.php';$admin=requireAdmin();$error='';
-$departments=['food','spa','gym','swimming_pool','parking','reception'];
+require_once __DIR__.'/greenleaf_hr.php';
+$departments=glStaffDepartments();
 try {
  if($_SERVER['REQUEST_METHOD']==='POST'){
   verifyCsrf();$action=input('action',30);
   if($action==='add_staff'){
    $code=input('staff_code',20);$name=input('full_name',150);$job=input('job_title',100);$email=input('email',190);$phone=input('phone',30);
+   if(glIsSampleStaff($code))throw new DomainException('Sample staff IDs are reserved for the local sample roster.');
    if(!preg_match('/^[A-Za-z0-9-]{2,20}$/D',$code)||strlen($name)<2||strlen($job)<2||($email!==''&&!filter_var($email,FILTER_VALIDATE_EMAIL))) throw new DomainException('Check staff code, name, job and email.');
    $pdo->prepare('INSERT INTO hms_staff(staff_code,full_name,phone,email,job_title) VALUES(?,?,?,?,?)')->execute([$code,$name,$phone,$email?:null,$job]);
    audit((int)$admin['id'],null,'staff_added',$code);flash('Staff added.','success');redirect('staff_management.php');

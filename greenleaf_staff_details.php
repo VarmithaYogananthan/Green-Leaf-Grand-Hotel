@@ -3,13 +3,19 @@ declare(strict_types=1);
 require __DIR__.'/config.php';
 $admin=requireAdmin();
 require_once __DIR__.'/greenleaf_hr.php';
-$departments=['food','spa','gym','swimming_pool','parking','reception'];
+require_once __DIR__.'/greenleaf_sample_staff.php';
+$departments=glStaffDepartments();
 $error='';
 $editing=(int)($_GET['edit']??0);
 $values=['staff_code'=>'','full_name'=>'','job_title'=>'','phone'=>'','email'=>'','department'=>'','monthly_salary'=>'0.00','start_time'=>'','end_time'=>''];
 try {
     if ($_SERVER['REQUEST_METHOD']==='POST') {
         verifyCsrf();
+        if (($_POST['action']??'')==='seed_samples') {
+            $added=glSeedSampleStaff($pdo,(int)$admin['id']);
+            flash($added ? "$added sample staff added. Ready for local demo salary payments." : 'All 10 sample staff already exist. No records changed.','success');
+            redirect('admin_dashboard.php#staff-details');
+        }
         $editing=max(0,(int)($_POST['staff_id']??0));
         foreach (['staff_code'=>20,'full_name'=>150,'job_title'=>100,'phone'=>30,'email'=>190,'department'=>30] as $field=>$max) {
             $values[$field]=input($field,$max);
@@ -24,13 +30,14 @@ try {
         if ($values['department']!=='' && !in_array($values['department'],$departments,true)) throw new DomainException('Select a valid department.');
         $pdo->beginTransaction();
         if ($editing) {
-            $q=$pdo->prepare('SELECT id FROM hms_staff WHERE id=? FOR UPDATE');
-            $q->execute([$editing]);
-            if (!$q->fetchColumn()) throw new DomainException('Staff member not found.');
+            $record=glStaffLock($pdo,$editing);
+            if (glIsSampleStaff((string)$record['staff_code']) && strcasecmp((string)$record['staff_code'],$values['staff_code'])!==0) throw new DomainException('The sample staff ID cannot be changed. Add an actual staff profile separately.');
+            if (!glIsSampleStaff((string)$record['staff_code']) && glIsSampleStaff($values['staff_code'])) throw new DomainException('Sample staff IDs are reserved for the local sample roster.');
             $q=$pdo->prepare('UPDATE hms_staff SET staff_code=?,full_name=?,job_title=?,phone=?,email=? WHERE id=?');
             $q->execute([$values['staff_code'],$values['full_name'],$values['job_title'],$values['phone'],$values['email']?:null,$editing]);
             $staffId=$editing;
         } else {
+            if(glIsSampleStaff($values['staff_code']))throw new DomainException('Sample staff IDs are reserved for the local sample roster.');
             $q=$pdo->prepare('INSERT INTO hms_staff(staff_code,full_name,job_title,phone,email) VALUES(?,?,?,?,?)');
             $q->execute([$values['staff_code'],$values['full_name'],$values['job_title'],$values['phone'],$values['email']?:null]);
             $staffId=(int)$pdo->lastInsertId();
@@ -71,6 +78,9 @@ uiHeader('Staff details');
 <?php $glAdminPage='staff-details'; require __DIR__.'/greenleaf_admin_shell.php'; ?>
 <p><a href="admin_dashboard.php#staff-details">← Admin dashboard</a> · <a href="staff_management.php">Shift management</a> · <a href="greenleaf_payroll.php">Payroll</a> · <a href="greenleaf_admin_search.php">Search all</a></p>
 <h1>Staff details</h1>
+<?php if(glDemoPayrollEnabled() && count(array_filter($staff,fn($s)=>glIsSampleStaff((string)$s['staff_code'])))<10):?>
+<form class="panel" method="post"><?=csrfInput()?><input type="hidden" name="action" value="seed_samples"><p>Add 10 fictional staff with work schedules and sample salaries for the local project. Existing records are preserved.</p><button>Add 10 sample staff</button></form>
+<?php endif;?>
 <?php if ($error): ?><p class="alert error"><?=h($error)?></p><?php endif; ?>
 <section id="staff-form" class="panel">
     <h2><?= $editing?'Edit staff member':'Add staff member' ?></h2>
@@ -97,7 +107,7 @@ uiHeader('Staff details');
     <h2>Staff directory</h2>
     <?php if(!$staff): ?><p>No registered staff found.</p><?php else: ?>
     <div class="table-scroll"><table><thead><tr><th>Code</th><th>Name</th><th>Job</th><th>Departments</th><th>Phone</th><th>Email</th><th>Arrival / finish</th><th>Monthly salary</th><th>Status</th><th>Action</th></tr></thead>
-        <tbody><?php foreach($staff as $s): ?><tr><td><?=h((string)$s['staff_code'])?></td><td><?=h((string)$s['full_name'])?></td><td><?=h((string)$s['job_title'])?></td><td><?=h((string)($s['departments']??'Not assigned'))?></td><td><?=h((string)($s['phone']??''))?></td><td><?=h((string)($s['email']??''))?></td><td><?=h(substr((string)($s['start_time']??'—'),0,5).' → '.substr((string)($s['end_time']??'—'),0,5))?><br><?=h(glHours($s['start_time'],$s['end_time']))?></td><td><?=money($s['monthly_salary']??0)?></td><td><?=h((string)$s['employment_status'])?></td><td><a href="?edit=<?=(int)$s['id']?>#staff-form">Edit</a> · <a href="greenleaf_payroll.php?staff_id=<?=(int)$s['id']?>#pay">Payroll</a></td></tr><?php endforeach; ?></tbody>
+        <tbody><?php foreach($staff as $s): ?><tr><td><?=h((string)$s['staff_code'])?></td><td><?=h((string)$s['full_name'])?><?php if(glIsSampleStaff((string)$s['staff_code'])):?><br><small>Sample staff</small><?php endif;?></td><td><?=h((string)$s['job_title'])?></td><td><?=h((string)($s['departments']??'Not assigned'))?></td><td><?=h((string)($s['phone']??''))?></td><td><?=h((string)($s['email']??''))?></td><td><?=h(substr((string)($s['start_time']??'—'),0,5).' → '.substr((string)($s['end_time']??'—'),0,5))?><br><?=h(glHours($s['start_time'],$s['end_time']))?></td><td><?=money($s['monthly_salary']??0)?></td><td><?=h((string)$s['employment_status'])?></td><td><a href="?edit=<?=(int)$s['id']?>#staff-form">Edit</a> · <a href="greenleaf_payroll.php?staff_id=<?=(int)$s['id']?>#pay">Payroll</a></td></tr><?php endforeach; ?></tbody>
     </table></div><?php endif; ?>
 </section>
 </div></div><script src="greenleaf_admin_tools.js?v=2" defer></script>
