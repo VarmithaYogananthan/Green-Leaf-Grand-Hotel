@@ -156,3 +156,17 @@ CREATE TABLE IF NOT EXISTS gl_staff_attendance(
         recorded_by BIGINT UNSIGNED NOT NULL,UNIQUE KEY gl_attendance_day(staff_id,work_date),
         FOREIGN KEY(staff_id) REFERENCES hms_staff(id) ON DELETE RESTRICT
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+
+-- Staff portal identities are deliberately separate from customer/admin JWT users.
+CREATE TABLE IF NOT EXISTS gl_staff_accounts (
+ staff_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+ password_hash VARCHAR(255) NOT NULL,
+ enabled TINYINT(1) NOT NULL DEFAULT 1,
+ must_change_password TINYINT(1) NOT NULL DEFAULT 1,
+ session_key CHAR(32) NOT NULL,
+ failed_logins TINYINT UNSIGNED NOT NULL DEFAULT 0,
+ locked_until DATETIME NULL,
+ updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ FOREIGN KEY(staff_id) REFERENCES hms_staff(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

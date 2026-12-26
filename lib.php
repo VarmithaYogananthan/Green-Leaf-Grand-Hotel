@@ -84,7 +84,7 @@ function uiHeader(string $title, bool $adminAuth=false): void {
     }
     echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.h($title).' | '.$name.'</title><link rel="stylesheet" href="assets/hotel.css?v=3"></head><body><header class="top"><a class="brand" href="index.php"><img src="image/GreenLeafGrandlogo.png" alt="">'.$name.'</a><nav aria-label="Main navigation"><a href="rooms.php">Rooms</a><a href="activities.php">Extra Activities</a><a href="contact.php">Contact Us</a>';
     if (!$user) {
-        echo '<a href="login.php">Guest Login</a>';
+        echo '<a href="login.php">Guest Login</a><a href="staff_login.php">Staff Login</a>';
     } else {
         if ($user['role'] === 'admin') echo '<a href="admin_dashboard.php">Admin dashboard</a>';
         else echo '<a href="mybooking.php">My Bookings</a>';

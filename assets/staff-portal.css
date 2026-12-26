@@ -1,0 +1,22 @@
+.staff-wrap{width:min(1240px,94%);min-height:75vh}
+.staff-auth{max-width:490px;margin:48px auto;padding:30px}
+.staff-auth h1{margin:0;color:var(--maroon);font:700 32px Georgia,serif}
+.staff-auth button:not(.link){width:100%;margin-top:18px}
+.staff-layout{display:grid;grid-template-columns:218px minmax(0,1fr);gap:24px}
+.staff-nav{background:white;border:1px solid var(--line);border-radius:14px;padding:12px;align-self:start;position:sticky;top:16px}
+.staff-nav strong{display:block;padding:8px 12px;color:var(--maroon);font-size:17px}
+.staff-nav nav{display:grid;gap:5px}
+.staff-nav a{padding:11px 12px;text-decoration:none;border-radius:8px;color:var(--ink)}
+.staff-nav a[aria-current=page],.staff-nav a:hover{background:var(--maroon);color:white}
+.staff-main{min-width:0}
+.staff-main h1{margin:0;color:var(--maroon);font:700 clamp(26px,3vw,36px) Georgia,serif}
+.staff-main .panel h2{margin:0 0 12px;color:var(--maroon);font:700 22px Georgia,serif}
+.staff-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:16px 0}
+.staff-metric{border:1px solid var(--line);border-radius:12px;background:#fff;padding:16px;min-width:0}
+.staff-metric small{display:block;color:var(--muted)}.staff-metric strong{display:block;color:var(--maroon);font-size:22px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.staff-clock{border-left:4px solid var(--maroon)}
+.staff-month{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:12px 0}
+.staff-month label{margin:0}.staff-profile{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:18px;margin:0}
+.staff-profile dt{font-size:13px;color:var(--muted)}.staff-profile dd{margin:4px 0 0;font-weight:600;overflow-wrap:anywhere}
+.staff-nav a:focus-visible,.staff-wrap button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+@media(max-width:760px){.staff-layout{grid-template-columns:minmax(0,1fr);gap:14px}.staff-nav{position:static}.staff-nav nav{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}.staff-auth{margin:20px auto;padding:20px}}
