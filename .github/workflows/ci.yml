@@ -45,6 +45,8 @@ jobs:
       - run: |
           mysql -h 127.0.0.1 -u hotel -pci-db hotel_db < database/schema.sql
           mysql -h 127.0.0.1 -u hotel -pci-db hotel_db < database/demo.sql
+          php greenleaf_setup_admin_pro.php
+          php greenleaf_setup_admin_pro.php
           HOTEL_COVERAGE_FILE=/tmp/db-coverage.json XDEBUG_MODE=coverage php -d auto_prepend_file=tests/coverage_bootstrap.php tests/db_test.php
           HOTEL_COVERAGE_FILE=/tmp/lifecycle-coverage.json XDEBUG_MODE=coverage php -d auto_prepend_file=tests/coverage_bootstrap.php tests/booking_lifecycle_test.php
       - run: |

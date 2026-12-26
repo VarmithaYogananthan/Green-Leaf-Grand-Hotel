@@ -14,13 +14,21 @@ function request(string $path,?array $data=null,?string $sid=null):array {
     if ($data!==null) curl_setopt_array($ch,[CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>http_build_query($data)]);
     $body=curl_exec($ch);$status=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);curl_close($ch);
     if ($body===false) throw new RuntimeException('HTTP request failed: '.$path);
-    return ['status'=>$status,'body'=>$body,'location'=>$headers['location']??''];
+    return ['status'=>$status,'body'=>$body,'location'=>$headers['location']??'','cookie'=>$headers['set-cookie']??''];
 }
 function sessionFor(int $id,string $role):array {
     $token=bin2hex(random_bytes(32));$sid=bin2hex(random_bytes(24));
     session_save_path(getenv('HOTEL_TEST_SESSION_DIR'));session_name('greenleaf_hms');session_id($sid);session_start();
     $_SESSION=['user_id'=>$id,'role'=>$role,'auth_jwt'=>hotelJwtIssue($id,$role),'csrf'=>$token];
     session_write_close();return [$sid,$token];
+}
+function rotatedStaffSession(array $r): string {
+    verifyHttp(preg_match('/greenleaf_hms=([^;]+)/',$r['cookie'],$m)===1,'staff session cookie rotated');
+    return $m[1];
+}
+function pageCsrf(array $r):string {
+    verifyHttp(preg_match('/name="csrf" value="([a-f0-9]{64})"/',$r['body'],$m)===1,'staff page CSRF token');
+    return $m[1];
 }
 function followBooking(array $response):int {
     verifyHttp($response['status']===303 && preg_match('/^payment\.php\?id=(\d+)/',$response['location'],$m)===1,'redirect to payment expected');
@@ -143,6 +151,48 @@ try {
         verifyHttp(glCents((string)$sampleRow['demo_salary'])-glCents((string)$sampleRow['demo_paid'])===7500000 && glCents((string)$sampleRow['actual_paid'])===0 && glRevenue($pdo,$month)===$actualBefore,'sample demo balance reduced, actual ledger unchanged');
         $dashboard=request('admin_dashboard.php?month='.$month,null,$admin);
         verifyHttp(str_contains($dashboard['body'],'10 sample staff') && str_contains($dashboard['body'],'Demo salary remaining') && str_contains($dashboard['body'],'75,000.00'),'sample staff and updated outstanding salary shown');
+        // Staff portal: provision a sample account, force password change, isolate staff data,
+        // and verify clock events appear in the administrator's attendance ledger.
+        $staffPortalPath='staff_access.php?staff_id='.$sampleId;
+        verifyHttp(request('staff_dashboard.php')['location']==='staff_login.php','staff dashboard requires separate session');
+        verifyHttp(request($staffPortalPath,null,$sid)['status']===403,'customer cannot manage staff credentials');
+        $access=request($staffPortalPath,['csrf'=>$adminCsrf,'action'=>'enable'],$admin);
+        verifyHttp($access['status']===200 && preg_match('/readonly autocomplete="off" value="([a-f0-9]{24})"/',$access['body'],$temp)===1,'admin generates temporary staff password');
+        $staffLoginSid=bin2hex(random_bytes(24));$staffLoginCsrf=bin2hex(random_bytes(32));
+        session_id($staffLoginSid);session_start();$_SESSION=['csrf'=>$staffLoginCsrf];session_write_close();
+        $login=request('staff_login.php',['csrf'=>$staffLoginCsrf,'staff_code'=>$sampleRows[0]['staff_code'],'password'=>$temp[1]],$staffLoginSid);
+        verifyHttp($login['location']==='staff_password.php','first login forces password change');
+        $portalSid=rotatedStaffSession($login);
+        verifyHttp(request('staff_dashboard.php',null,$portalSid)['location']==='staff_password.php','temporary password cannot view employee data');
+        $changeCsrf=pageCsrf(request('staff_password.php',null,$portalSid));
+        $newPassword=bin2hex(random_bytes(12));
+        $change=request('staff_password.php',['csrf'=>$changeCsrf,'current'=>$temp[1],'new'=>$newPassword,'repeat'=>$newPassword],$portalSid);
+        verifyHttp($change['location']==='staff_dashboard.php','staff changes temporary password');
+        $portalSid=rotatedStaffSession($change);
+        $otherStaffId=(int)$sampleRows[1]['id'];
+        $profilePage=request('staff_dashboard.php?view=profile&staff_id='.$otherStaffId,null,$portalSid);
+        verifyHttp($profilePage['status']===200 && str_contains($profilePage['body'],$sampleRows[0]['staff_code']) && !str_contains($profilePage['body'],$sampleRows[1]['staff_code']),'profile ignores forged staff ID');
+        $salaryPage=request('staff_dashboard.php?view=salary&staff_id='.$otherStaffId.'&month='.$month,null,$portalSid);
+        verifyHttp(str_contains($salaryPage['body'],'75,000.00') && !str_contains($salaryPage['body'],'45,000.00') && !str_contains($salaryPage['body'],'Actual salary ·'),'own demo salary only');
+        verifyHttp(request('admin_dashboard.php',null,$portalSid)['location']==='admin_login.php','staff cannot enter admin dashboard');
+        verifyHttp(request('mybooking.php',null,$portalSid)['location']==='login.php','staff cannot access customer bookings');
+        verifyHttp(request($staffPortalPath,null,$portalSid)['location']==='admin_login.php','staff cannot reset logins');
+        $portalCsrf=pageCsrf(request('staff_dashboard.php?view=attendance',null,$portalSid));
+        $clock=['csrf'=>$portalCsrf,'action'=>'check_in','staff_id'=>$otherStaffId];
+        verifyHttp(request('staff_dashboard.php?view=attendance',$clock,$portalSid)['location']==='staff_dashboard.php?view=attendance','staff check-in succeeds');
+        $findClock=$pdo->prepare('SELECT staff_id,recorded_by,left_at FROM gl_staff_attendance WHERE staff_id=?');
+        $findClock->execute([$sampleId]);$clockRow=$findClock->fetch();
+        verifyHttp($clockRow && (int)$clockRow['recorded_by']===0 && $clockRow['left_at']===null,'check-in linked to own staff record');
+        $findClock->execute([$otherStaffId]);verifyHttp(!$findClock->fetch(),'forged staff ID cannot clock in another employee');
+        verifyHttp(str_contains(request('staff_dashboard.php?view=attendance',$clock,$portalSid)['body'],'An arrival is already recorded'),'duplicate staff check-in blocked');
+        $pdo->prepare('UPDATE gl_staff_attendance SET arrived_at=DATE_SUB(arrived_at,INTERVAL 1 MINUTE) WHERE staff_id=?')->execute([$sampleId]);
+        $clock['action']='check_out';
+        verifyHttp(request('staff_dashboard.php?view=attendance',$clock,$portalSid)['status']===303,'staff check-out succeeds');
+        $findClock->execute([$sampleId]);verifyHttp($findClock->fetch()['left_at']!==null,'staff departure saved');
+        verifyHttp(str_contains(request('greenleaf_payroll.php?staff_id='.$sampleId.'&month='.$month,null,$admin)['body'],'Staff (self-reported)'),'admin sees staff attendance source');
+        verifyHttp(request($staffPortalPath,['csrf'=>$adminCsrf,'action'=>'disable'],$admin)['status']===303,'administrator disables access');
+        verifyHttp(request('staff_dashboard.php',null,$portalSid)['location']==='staff_login.php','disabled account revokes session immediately');
+        @unlink(getenv('HOTEL_TEST_SESSION_DIR').'/sess_'.$portalSid);
     } finally {
         $sampleIds=$pdo->query("SELECT id FROM hms_staff WHERE staff_code LIKE 'GL-SAMPLE-%'")->fetchAll(PDO::FETCH_COLUMN);
         foreach($sampleIds as $sampleId){

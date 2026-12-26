@@ -73,7 +73,7 @@ try {
                         <td><?=h((string)($glS['departments']??'Not assigned'))?></td>
                         <td><?=h((string)($glS['phone']??''))?><br><?=h((string)($glS['email']??''))?></td>
                         <td><?=h(substr((string)($glS['start_time']??'—'),0,5).' → '.substr((string)($glS['end_time']??'—'),0,5))?></td><td><?=money($glS['monthly_salary']??0)?></td><td><span class="gl-status"><?=h(ucwords(str_replace('_',' ',(string)$glS['employment_status'])))?></span></td>
-                        <td><a href="greenleaf_staff_details.php?edit=<?=(int)$glS['id']?>#staff-form">Edit</a></td></tr>
+                        <td><a href="greenleaf_staff_details.php?edit=<?=(int)$glS['id']?>#staff-form">Edit</a> · <a href="staff_access.php?staff_id=<?=(int)$glS['id']?>">Manage login</a></td></tr>
                 <?php endforeach; ?></tbody>
             </table></div>
             <?php if ($glStaffCount>count($glStaff)): ?><p class="small">Showing 12 most recent staff. <a href="greenleaf_staff_details.php">View all staff</a>.</p><?php endif; ?>

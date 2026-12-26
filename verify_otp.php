@@ -111,6 +111,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $pdo->commit();
                     session_regenerate_id(true);
                     unset($_SESSION['otp_user_id'], $_SESSION['otp_portal'], $_SESSION['gl_otp_id']);
+                    unset($_SESSION['gl_staff_auth']);
                     $_SESSION['auth_jwt'] = $jwt;
                     $_SESSION['user_id'] = (int) $verifiedUser['id'];
                     $_SESSION['role'] = (string) $verifiedUser['role'];

@@ -35,7 +35,7 @@ function glLocalDateTime(mixed $value): string {
 function glIsSampleStaff(string $code): bool { return str_starts_with(strtoupper($code),'GL-SAMPLE-'); }
 function glStaffDepartments(): array { return ['management','reception','food','housekeeping','security','spa','gym','swimming_pool','parking','maintenance']; }
 function glDemoPayrollEnabled(): bool { return function_exists('localDemoEnabled') && localDemoEnabled(); }
-function glPayrollRows(PDO $pdo,string $month): array {
+function glPayrollRows(PDO $pdo,string $month,?int $staffId=null): array {
     $q=$pdo->prepare("SELECT s.id,s.staff_code,s.full_name,s.job_title,s.employment_status,
         h.start_time,h.end_time,h.monthly_salary AS default_salary,
         ma.salary_amount AS locked_salary,
@@ -49,14 +49,17 @@ function glPayrollRows(PDO $pdo,string $month): array {
           SUM(CASE WHEN mode='actual' THEN amount ELSE 0 END) AS actual_paid,
           SUM(CASE WHEN mode='demo' THEN amount ELSE 0 END) AS demo_paid
           FROM gl_salary_payments WHERE pay_month=? GROUP BY staff_id) p ON p.staff_id=s.id
-        WHERE s.employment_status='active' OR ma.staff_id IS NOT NULL OR md.staff_id IS NOT NULL
-        ORDER BY s.full_name,s.id");
-    $q->execute([$month.'-01',$month.'-01',$month.'-01']);
+        WHERE (s.employment_status='active' OR ma.staff_id IS NOT NULL OR md.staff_id IS NOT NULL)
+        ".($staffId!==null?'AND s.id=? ':'')."ORDER BY s.full_name,s.id");
+    $args=[$month.'-01',$month.'-01',$month.'-01'];
+    if($staffId!==null)$args[]=$staffId;
+    $q->execute($args);
     return $q->fetchAll();
 }
-function glSalaryPayments(PDO $pdo,string $month): array {
-    $q=$pdo->prepare("SELECT p.*,s.staff_code,s.full_name FROM gl_salary_payments p JOIN hms_staff s ON s.id=p.staff_id WHERE p.pay_month=? ORDER BY p.id DESC LIMIT 200");
-    $q->execute([$month.'-01']); return $q->fetchAll();
+function glSalaryPayments(PDO $pdo,string $month,?int $staffId=null): array {
+    $q=$pdo->prepare("SELECT p.*,s.staff_code,s.full_name FROM gl_salary_payments p JOIN hms_staff s ON s.id=p.staff_id WHERE p.pay_month=?".($staffId!==null?' AND p.staff_id=?':'')." ORDER BY p.id DESC LIMIT 200");
+    $args=[$month.'-01'];if($staffId!==null)$args[]=$staffId;
+    $q->execute($args); return $q->fetchAll();
 }
 function glRevenue(PDO $pdo,string $month): array {
     $start=new DateTimeImmutable($month.'-01 00:00:00',new DateTimeZone('Asia/Colombo'));

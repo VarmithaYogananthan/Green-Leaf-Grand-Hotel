@@ -97,3 +97,14 @@ Verified late payments for cancelled or expired bookings automatically create a 
 - Select a month and record a partial/full salary payout after verifying its external receipt. The remaining salary and recorded monthly hotel-income subtotal update automatically. Amounts use integer cents, a locked monthly obligation, a staff row lock and unique receipt/request keys to prevent overpayment or duplicate submissions. No outbound transfer is performed; card/bank/cash are recorded methods.
 - Local sandbox demo card payments are separately accounted for and cannot reduce actual salary or revenue. No card number, CVV or PIN is collected. For real guest card payments, PayHere hosted checkout is unchanged.
 - For an existing install, run the additive migration documented in [database/README.md](database/README.md). Do not reimport the database or change private SMTP/PayHere config. Payroll uses locally selected months and Sri Lanka time for attendance/display; actual cashflow subtotal uses payout recording dates and is not full accounting.
+
+
+## Staff self-service portal
+
+1. For existing installations, back up the database and run the additive `greenleaf_setup_admin_pro.php` migration again. Fresh imports already contain the staff accounts table.
+2. Sign in as an administrator, open **Staff details → Manage login**, and enable the selected active staff member. A unique temporary password appears once; share it privately. Staff ID is the login name. Reset/disable revokes previous staff sessions. No default password or automatic staff accounts are created.
+3. Open `staff_login.php` in a different/private browser window. Staff must change the temporary password before viewing their dashboard. The separate portal exposes only that employee's own profile, assigned shifts, attendance and salary history. Staff are not customer/admin users and cannot manage other staff, bookings or payouts.
+4. Staff use server-time check-in/out (Sri Lanka local time, one attendance record per arrival date, overnight within 24 hours). Administrators see and can correct self-reported records; the clock is not physical presence verification. A `recorded_by` value of 0 identifies the last self-reported update; other values identify admin entries.
+5. Staff salary is read-only; demo and actual balances are separated. The sample roster supports demo card payouts only.
+
+Staff login uses password hashes, per-account and per-session login attempt limits, session regeneration, CSRF checks, and revocation on password reset/disable. Sessions have a 30-minute idle and 8-hour absolute timeout. Staff portal passwords require HTTPS except for configured localhost. Staff password recovery is administrator-managed (not the public email OTP flow). For public deployment use HTTPS and review/configure the web-server and operational security controls.
