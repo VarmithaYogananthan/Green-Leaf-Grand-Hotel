@@ -1,0 +1,22 @@
+.gl-admin-layout{display:grid;grid-template-columns:230px minmax(0,1fr);gap:24px;align-items:start;max-width:1440px;margin:auto}
+.gl-admin-layout *{box-sizing:border-box}
+.wrap:has(.gl-admin-layout){width:min(1440px,96%)}
+.gl-admin-nav{position:sticky;top:16px;background:#fff;border:1px solid #e7ddd3;border-radius:14px;padding:14px;max-height:calc(100vh - 32px);overflow:auto;box-shadow:0 6px 20px #4401010a}
+.gl-nav-title{font-family:Georgia,serif;font-weight:bold;font-size:18px;color:#440101;padding:8px 8px 14px;border-bottom:1px solid #e7ddd3;margin-bottom:8px}
+.gl-nav-title small{display:block;font:12px system-ui;color:#766e68;margin-top:4px}
+.gl-admin-nav nav{display:grid;gap:4px}.gl-admin-nav nav a{text-decoration:none;color:#403531;padding:10px 12px;border-radius:8px;font-size:14px;font-weight:550}
+.gl-admin-nav nav a:hover,.gl-admin-nav nav a.gl-active{color:white;background:#440101}.gl-admin-content{min-width:0}
+.gl-admin-content section[id]{scroll-margin-top:18px}.gl-nav-toggle{display:block;grid-column:1/-1;justify-self:start}.gl-nav-collapsed{grid-template-columns:minmax(0,1fr)}.gl-nav-collapsed .gl-admin-nav{display:none}
+.gl-global-search{margin:0 0 18px;background:#fff;border:1px solid #e7ddd3;border-radius:12px;padding:16px}
+.gl-global-search label{margin:0 0 6px}.gl-global-search>div{display:flex;gap:8px}.gl-global-search input{flex:1;min-width:0}.gl-local-search{margin:12px 0;max-width:440px}
+.gl-local-search label{font-size:13px;margin:0 0 3px}.gl-local-search small{display:block;color:#766e68}
+.gl-admin-layout [hidden],.gl-searchable [hidden]{display:none!important}
+.gl-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;margin:14px 0}
+.gl-metric{padding:14px;border:1px solid #e7ddd3;border-radius:10px;background:#fbf8f4}.gl-metric strong{display:block;font-size:21px;color:#440101;font-variant-numeric:tabular-nums}.gl-metric small{display:block;color:#766e68}
+.gl-admin-content .panel{overflow-wrap:anywhere}.gl-admin-content .table-scroll{max-width:100%}
+.gl-balance-paid{color:#176239;font-weight:bold}.gl-balance-due{color:#843500;font-weight:bold}
+.gl-filter-row{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:12px 0}.gl-filter-row label{margin:0;min-width:170px}
+.gl-admin-content h1{margin:0 0 12px}
+@media(max-width:900px){.gl-admin-layout{grid-template-columns:minmax(0,1fr);gap:10px}.gl-nav-toggle{display:block;justify-self:start}.gl-admin-nav{display:none;position:static;max-height:none}.gl-admin-nav.gl-nav-open,.gl-nav-collapsed .gl-admin-nav.gl-nav-open{display:block}.gl-admin-nav nav{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+
+.gl-section-anchor{display:block;scroll-margin-top:18px}

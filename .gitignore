@@ -6,3 +6,11 @@
 /image/hms_*
 *.log
 .DS_Store
+
+# Only version approved SQL installation scripts
+*.sql
+*.sql.gz
+*.dump
+*.sql.zip
+!/database/schema.sql
+!/database/demo.sql

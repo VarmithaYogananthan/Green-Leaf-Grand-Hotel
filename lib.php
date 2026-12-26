@@ -117,9 +117,17 @@ function occupied(PDO $pdo, int $roomId,string $cin,string $cout): bool {
 }
 // Simulations never insert gateway receipts, cash receipts or provider refunds.
 function localDemoEnabled(): bool {
+    // GreenLeaf local demo update
+    $loopback=['localhost','127.0.0.1','[::1]'];
+    $remote=$_SERVER['REMOTE_ADDR']??'';
+    $host=strtolower((string)parse_url('http://'.($_SERVER['HTTP_HOST']??''),PHP_URL_HOST));
+    $configuredHost=strtolower((string)parse_url((string)cfg('base_url'),PHP_URL_HOST));
+    $explicit=cfg('local_payment_demo',null);
     return cfg('payhere_sandbox',true)
-        && in_array(parse_url((string)cfg('base_url'),PHP_URL_HOST),['localhost','127.0.0.1','[::1]'],true)
-        && in_array($_SERVER['REMOTE_ADDR']??'', ['127.0.0.1','::1','::ffff:127.0.0.1'],true);
+        && $explicit!==false
+        && (in_array($configuredHost,$loopback,true) || $explicit===true)
+        && in_array($host,$loopback,true)
+        && in_array($remote,['127.0.0.1','::1','::ffff:127.0.0.1'],true);
 }
 function demoTable(bool $install=false): bool {
     global $pdo;
@@ -129,8 +137,12 @@ function demoTable(bool $install=false): bool {
     }
     if (!$exists && $install) {
         if (!localDemoEnabled() || $pdo->inTransaction()) throw new LogicException('Demo setup unavailable.');
+        // GreenLeaf matching booking ID type
+        $q=$pdo->query("SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='hms_bookings' AND COLUMN_NAME='id'");
+        $idType=strtolower((string)$q->fetchColumn());
+        if (!preg_match('/^(?:tinyint|smallint|mediumint|int|bigint)(?:\([0-9]+\))?(?: unsigned)?$/D',$idType)) throw new LogicException('Unsupported booking ID type. Check hms_bookings.id.');
         $pdo->exec("CREATE TABLE IF NOT EXISTS hms_demo_payments (
-            booking_id BIGINT UNSIGNED NOT NULL, phase VARCHAR(12) NOT NULL,
+            booking_id {$idType} NOT NULL, phase VARCHAR(12) NOT NULL,
             method VARCHAR(48) NOT NULL, amount DECIMAL(12,2) NOT NULL,
             reference VARCHAR(40) NOT NULL UNIQUE, created_at DATETIME NOT NULL,
             refunded_at DATETIME NULL, PRIMARY KEY(booking_id,phase),

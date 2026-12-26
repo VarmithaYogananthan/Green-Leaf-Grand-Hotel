@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require __DIR__ . '/config.php';
+require_once __DIR__.'/stay-guide.php';
 
 $user = requireCustomer();
 
@@ -100,6 +101,8 @@ uiHeader('Book Room');
         <?php endif; ?>
 
         <section aria-label="Guest contact" style="overflow-wrap:anywhere;margin:16px 0">
+            <img src="<?=h(glRoomPhoto($room))?>" alt="Room preview" style="width:100%;max-height:230px;object-fit:cover;border-radius:14px">
+            <p><?=h(GL_LEVELS[glLevel($room)])?> · <?=h(glDescription($room))?></p>
             <h3>Guest details</h3>
             <strong><?=h((string)$user['name'])?></strong><br>
             <?=h((string)$user['email'])?> · <?=h((string)$user['phone'])?>

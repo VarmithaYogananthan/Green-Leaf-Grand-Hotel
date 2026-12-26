@@ -36,6 +36,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
     $result=$_POST['result']??'';
     if (!is_string($key) || !isset($methods[$key]) || !in_array($result,['success','declined'],true)) errorPage('Invalid choice','Select a demo payment option.');
     $methodName=$methods[$key][0];
+    if ($methods[$key][2]==='card') $methodName.=' card';
     if (isset($providers[$key])) {
         $provider=$_POST[$key.'_provider']??$providers[$key][0];
         if (!in_array($provider,$providers[$key],true)) errorPage('Invalid method','Select one of the demo providers.');
@@ -127,6 +128,7 @@ if ($demoEnabled):
     update();
 })();
 </script>
+<?php require __DIR__.'/greenleaf_card_preview.php'; ?>
 <div class="demo-actions">
 <button name="result" value="success">Pay <?=money($due)?> · Demo</button>
 <button class="muted" name="result" value="declined">Test decline</button>

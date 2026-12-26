@@ -1,0 +1,73 @@
+GREEN LEAF GRAND — ADMIN PRO UPDATE
+==================================
+Integrated on GitHub; if using a current git checkout, pull the updated branch rather than copying an older ZIP over it. The installer also supports the prior patch as a local update. It preserves the existing hotel configuration, OTP, SMTP, room rates, booking actions, and customer payment history.
+
+1. BACK UP your C:\wamp64\www\hotel folder AND your MySQL database.
+2. Extract the ZIP directly into C:\wamp64\www\hotel (not a nested folder).
+   Approve overwrite of the previous GreenLeaf update components only.
+3. Open PowerShell. If using the already integrated GitHub version, skip the installer commands and run only the two database setup commands in this step. If using the patch on an older project, run each command individually:
+   cd C:\wamp64\www\hotel
+   & 'C:\wamp64\bin\php\php8.3.6\php.exe' install_admin_pro.php --check
+
+   Continue only if it prints Check passed. If the current files are different,
+   send the error & current admin_dashboard.php, payment.php and lib.php instead.
+
+   & 'C:\wamp64\bin\php\php8.3.6\php.exe' install_admin_pro.php
+   & 'C:\wamp64\bin\php\php8.3.6\php.exe' greenleaf_setup_staff.php
+   & 'C:\wamp64\bin\php\php8.3.6\php.exe' greenleaf_setup_admin_pro.php
+
+   Continue only after each command reports success. The last two commands
+   create missing staff and payroll tables only; existing data is not deleted
+   or altered. The DB account needs CREATE and foreign-key permissions.
+   Installer stores a backup of the three changed core PHP files in Windows Temp.
+
+4. Open http://localhost/hotel/admin_dashboard.php and press Ctrl+F5.
+
+NAVIGATION AND SEARCH
+- Admin menu on desktop and mobile: select Room bookings, Rooms, Staff details,
+  Working hours & salary, Customer payments, Refunds, Activities, etc.
+- Global search queries all records (not just the latest dashboard rows),
+  including search by guest name, email, phone, dates, booking reference,
+  room, staff ID/name, amounts, salary month, payment method, and status.
+  Search results are grouped by category, with 50 results per category/page.
+  Select a category to page through additional matches.
+- Section quick search filters the displayed tables; type several words.
+- Staff details accepts staff ID, name, contact, department, job, monthly salary
+  and scheduled arrival/finish times. Existing staff can be edited.
+- Shift management remains available. Payroll & attendance lets you enter
+  actual date/time arrived and left, and view elapsed time by month.
+
+PAYROLL EXAMPLE (illustrative only, no real sample data created)
+1. Add or edit a staff member; set monthly salary to 50000, arrival 08:00,
+   finish 17:00. Scheduled hours will show 9h 0m (breaks not subtracted).
+2. Choose Working hours & salary, select the payroll month, click Pay salary.
+3. Local demo: enter 20000 with the test card and press Pay with demo card.
+   DEMO remaining should fall from LKR 50000 to LKR 30000.
+   A second payout of LKR 30000 clears the demo balance. Overpayment is rejected.
+   Demo salary reduces demo income subtotal, never actual salary/income.
+4. Actual: when you have genuinely paid staff outside this system, record
+   the confirmed Card / external card payout, Bank transfer, or Cash payment
+   with a verified receipt reference and amount. Actual outstanding salary
+   decreases and the monthly customer-income subtotal deducts recorded actual
+   salary payments. A duplicate submitted payment/receipt is rejected.
+5. Each actual/demo monthly salary is fixed independently at its first payout. Changing the
+   staff default salary affects unstarted months; no automatic proration,
+   overtime, breaks, taxes, EPF/ETF or other payroll deductions are included.
+   Attendance holds one arrival/departure interval per staff member per day.
+   The income subtotal is not a bank balance, profit or full accounts report.
+   Payouts are counted in the month they are recorded (Sri Lanka local time).
+
+PAYMENT SAFETY
+- Actual payout recording does NOT send funds or charge a card.
+- The local card demo uses a masked, prefilled test card only; no PAN, PIN,
+  expiry, CVV or online banking details are collected.
+- Demo requires localhost + sandbox enabled in existing hotel-secrets.php.
+- A live outbound salary transfer requires a suitable authorized payout
+  provider (separate from the hotel's incoming customer card gateway).
+- Customer payment options from the previous update remain.
+
+VERIFICATION
+This package preserves the verified prior update and uses an in-place installer
+with PHP lint on WAMP. The development workspace does not have PHP/MySQL
+runtime or the user's live database, so database execution and live payments
+must be tested on WAMP after the setup commands.

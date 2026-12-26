@@ -8,6 +8,7 @@ declare(strict_types=1);
  * hms_otps and hms_notifications tables. Does not change password rules.
  */
 require __DIR__ . '/config.php';
+require_once __DIR__.'/otp-status.php';
 
 if ($alreadySignedIn = guest()) {
     redirect(postLoginDestination($alreadySignedIn));
@@ -28,7 +29,7 @@ $stmt = $pdo->prepare('SELECT id, email, role FROM hms_users WHERE id = ? LIMIT 
 $stmt->execute([$userId]);
 $user = $stmt->fetch();
 if (!$user) {
-    unset($_SESSION['otp_user_id'], $_SESSION['otp_portal']);
+    unset($_SESSION['otp_user_id'], $_SESSION['otp_portal'], $_SESSION['gl_otp_id']);
     redirect($loginPage);
 }
 
@@ -109,7 +110,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                     $pdo->commit();
                     session_regenerate_id(true);
-                    unset($_SESSION['otp_user_id'], $_SESSION['otp_portal']);
+                    unset($_SESSION['otp_user_id'], $_SESSION['otp_portal'], $_SESSION['gl_otp_id']);
                     $_SESSION['auth_jwt'] = $jwt;
                     $_SESSION['user_id'] = (int) $verifiedUser['id'];
                     $_SESSION['role'] = (string) $verifiedUser['role'];
@@ -144,7 +145,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if ($lastIssued && (bool) $lastIssued) {
                 $pdo->rollBack();
-                $error = 'Please wait 60 seconds before requesting another code.';
+                $error = 'Please wait for the resend countdown.';
             } else {
                 $pdo->prepare(
                     'UPDATE hms_otps SET used_at = UTC_TIMESTAMP()
@@ -170,12 +171,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 );
 
                 if ($sent) {
+                    $_SESSION['gl_otp_id']=$otpId;
                     $success = 'A new verification code has been sent to your email.';
                 } else {
                     $pdo->prepare(
                         'UPDATE hms_otps SET used_at = UTC_TIMESTAMP() WHERE id = ?'
                     )->execute([$otpId]);
-                    $error = 'Could not send the email. Check the hotel SMTP configuration.';
+                    $error = glDeliveryHint($pdo,(string)$lockedUser['email']);
                 }
             }
         } catch (Throwable $e) {
@@ -191,12 +193,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // Remaining cooldown is informational; the server also enforces it above.
-$stmt = $pdo->prepare(
-    'SELECT created_at FROM hms_otps WHERE user_id = ? ORDER BY id DESC LIMIT 1'
-);
-$stmt->execute([$userId]);
-$lastIssued = $stmt->fetchColumn();
-$resendWait = $lastIssued ? max(0, 60 - (time() - strtotime((string) $lastIssued))) : 0;
+$current=glLatestChallenge($pdo,$userId);
+$resendWait=(int)$current['remaining'];
 
 uiHeader('Verify OTP', $staffOtp);
 ?>
@@ -345,7 +343,7 @@ uiHeader('Verify OTP', $staffOtp);
         <div class="gl-otp-icon" aria-hidden="true">🔐</div>
         <h1 id="glOtpTitle">Verify Your OTP</h1>
         <p class="gl-otp-description">
-            We've sent a 6-digit verification code to
+            <?= $current['usable'] ? 'Enter the latest 6-digit code sent to' : 'Request a new code for' ?>
             <span class="gl-otp-email"><?= h($maskedEmail) ?></span>
         </p>
 

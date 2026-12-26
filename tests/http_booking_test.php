@@ -45,6 +45,71 @@ try {
         $uid=(int)$pdo->lastInsertId();$users[]=$uid;$sessions[]=sessionFor($uid,$role);
     }
     [[$sid,$csrf],[$other,$otherCsrf],[$admin,$adminCsrf]]=$sessions;
+    // Admin Pro: exercise the actual browser-facing controllers and DB ledger.
+    require_once dirname(__DIR__).'/greenleaf_hr.php';
+    foreach (['greenleaf_staff_details.php','greenleaf_payroll.php','greenleaf_admin_search.php?q=staff'] as $path) {
+        verifyHttp(request($path,null,$sid)['status']===403,'staff/payroll/search restricted to admin: '.$path);
+    }
+    $dashboard=request('admin_dashboard.php',null,$admin);
+    verifyHttp($dashboard['status']===200 && str_contains($dashboard['body'],'gl-admin-nav') && str_contains($dashboard['body'],'gl-bookings') && str_contains($dashboard['body'],'gl-payroll') && !str_contains($dashboard['body'],'Payroll tables are unavailable'),'Admin Pro sidebar and salary dashboard');
+    $staffCode='CI-'.bin2hex(random_bytes(5));$staffId=0;$month=glMonth();$payrollPath='';
+    try {
+        $form=['csrf'=>$adminCsrf,'staff_code'=>$staffCode,'full_name'=>'CI Staff Member','job_title'=>'Receptionist','phone'=>'','email'=>'','department'=>'reception','monthly_salary'=>'50000.00','start_time'=>'08:00','end_time'=>'17:00'];
+        verifyHttp(request('greenleaf_staff_details.php',$form,$sid)['status']===403,'customer cannot add staff');
+        $response=request('greenleaf_staff_details.php',$form,$admin);
+        $find=$pdo->prepare('SELECT id FROM hms_staff WHERE staff_code=?');$find->execute([$staffCode]);$staffId=(int)$find->fetchColumn();
+        verifyHttp($response['status']===303 && $staffId>0,'staff added');
+        $staffRows=glPayrollRows($pdo,$month);$staffRow=array_values(array_filter($staffRows,fn($r)=>(int)$r['id']===$staffId))[0];
+        verifyHttp(glCents((string)$staffRow['monthly_salary'])===5000000 && glHours($staffRow['start_time'],$staffRow['end_time'])==='9h 0m','salary and work schedule saved');
+        $payrollPath='greenleaf_payroll.php?staff_id='.$staffId.'&month='.$month;
+        $page=request($payrollPath,null,$admin);
+        verifyHttp(str_contains($page['body'],'Demo salary card payment') && str_contains($page['body'],'50,000.00'),'payroll form and amount shown');
+        $req=bin2hex(random_bytes(16));
+        $demoPost=['csrf'=>$adminCsrf,'action'=>'payment','staff_id'=>$staffId,'month'=>$month,'mode'=>'demo','method'=>'card','amount'=>'20000.00','request_key'=>$req];
+        verifyHttp(request('greenleaf_payroll.php',$demoPost,$admin)['status']===303,'demo salary partial payout');
+        $dup=request('greenleaf_payroll.php',$demoPost,$admin);
+        verifyHttp(str_contains($dup['body'],'already submitted'),'duplicate payroll request rejected');
+        $over=$demoPost;$over['request_key']=bin2hex(random_bytes(16));$over['amount']='30000.01';
+        verifyHttp(str_contains(request('greenleaf_payroll.php',$over,$admin)['body'],'exceeds the remaining'),'overpayment blocked');
+        $actual=$demoPost;$actual['mode']='actual';$actual['request_key']=bin2hex(random_bytes(16));$actual['receipt']='CI-'.bin2hex(random_bytes(10));$actual['amount']='35000.00';
+        verifyHttp(str_contains(request('greenleaf_payroll.php',$actual,$admin)['body'],'Confirm that the actual payout'),'actual payout confirmation required');
+        $actual['verified']='yes';
+        verifyHttp(request('greenleaf_payroll.php',$actual,$admin)['status']===303,'verified actual partial salary recorded');
+        $refRepeat=$actual;$refRepeat['request_key']=bin2hex(random_bytes(16));$refRepeat['amount']='1.00';
+        verifyHttp(str_contains(request('greenleaf_payroll.php',$refRepeat,$admin)['body'],'receipt has already been recorded'),'duplicate actual receipt rejected');
+        $staffRow=array_values(array_filter(glPayrollRows($pdo,$month),fn($r)=>(int)$r['id']===$staffId))[0];
+        verifyHttp(glCents((string)$staffRow['actual_paid'])===3500000 && glCents((string)$staffRow['demo_paid'])===2000000,'independent actual and demo amounts');
+        verifyHttp(glCents((string)$staffRow['monthly_salary'])-glCents((string)$staffRow['actual_paid'])===1500000,'outstanding actual salary reduced');
+        verifyHttp(glCents((string)$staffRow['demo_salary'])-glCents((string)$staffRow['demo_paid'])===3000000,'outstanding demo salary reduced');
+        $actualComplete=$actual;$actualComplete['request_key']=bin2hex(random_bytes(16));$actualComplete['receipt']='CI-'.bin2hex(random_bytes(10));$actualComplete['amount']='15000.00';
+        verifyHttp(request('greenleaf_payroll.php',$actualComplete,$admin)['status']===303,'actual salary fully settled');
+        $staffRow=array_values(array_filter(glPayrollRows($pdo,$month),fn($r)=>(int)$r['id']===$staffId))[0];
+        verifyHttp(glCents((string)$staffRow['actual_paid'])===5000000,'actual balance is zero');
+        $income=glRevenue($pdo,$month);$demoIncome=glDemoRevenue($pdo,$month);
+        verifyHttp($income['salary']===5000000 && $demoIncome['salary']===2000000 && $income['remaining']===$income['income']-$income['refund']-$income['salary'],'actual/demo income deductions remain separate');
+        $change=['csrf'=>$adminCsrf,'action'=>'profile','staff_id'=>$staffId,'month'=>$month,'salary'=>'55000.00','start_time'=>'22:00','end_time'=>'06:00'];
+        verifyHttp(request('greenleaf_payroll.php',$change,$admin)['status']===303,'staff profile update');
+        $staffRow=array_values(array_filter(glPayrollRows($pdo,$month),fn($r)=>(int)$r['id']===$staffId))[0];
+        verifyHttp(glCents((string)$staffRow['monthly_salary'])===5000000 && glCents((string)$staffRow['demo_salary'])===5000000 && glHours($staffRow['start_time'],$staffRow['end_time'])==='8h 0m','locked month, independent default change and overnight schedule');
+        $day=$month.'-01';$next=$month.'-02';
+        $attendance=['csrf'=>$adminCsrf,'action'=>'attendance','staff_id'=>$staffId,'month'=>$month,'arrived_at'=>$day.'T22:00','left_at'=>$next.'T06:00'];
+        verifyHttp(request('greenleaf_payroll.php',$attendance,$admin)['status']===303,'attendance saved');
+        $page=request($payrollPath,null,$admin);
+        verifyHttp(str_contains($page['body'],'8h 0m') && str_contains($page['body'],$day.' 22:00:00') && str_contains($page['body'],'50,000.00'),'attendance and salary receipt view');
+        $search=request('greenleaf_admin_search.php?q='.rawurlencode($staffCode),null,$admin);
+        verifyHttp($search['status']===200 && str_contains($search['body'],$staffCode) && str_contains($search['body'],'CI Staff Member') && !str_contains($search['body'],'Some categories could not be searched'),'database-wide search includes staff, attendance and salary');
+        $dashboard=request('admin_dashboard.php?month='.$month,null,$admin);
+        verifyHttp(str_contains($dashboard['body'],$staffCode) && str_contains($dashboard['body'],'Income less these expenses') && !str_contains($dashboard['body'],'Payroll tables are unavailable'),'dashboard financial and staff overview');
+    } finally {
+        if($staffId){
+            foreach(['gl_salary_payments','gl_salary_months','gl_staff_attendance','gl_staff_profiles','hms_staff_services'] as $table)
+                $pdo->prepare('DELETE FROM '.$table.' WHERE staff_id=?')->execute([$staffId]);
+            $pdo->prepare('DELETE FROM hms_staff WHERE id=?')->execute([$staffId]);
+        }
+        // Temporary administrator only: staff audit records have no booking ID.
+        $pdo->prepare("DELETE FROM hms_audit WHERE admin_id=? AND booking_id IS NULL")->execute([$users[2]]);
+    }
+
     verifyHttp(customerPhone('077 123 4567')==='+94771234567' && customerPhone('+94 77-123-4567')==='+94771234567' && customerPhone('abc')===null,'normalize customer phone');
     verifyHttp(loginAccount('0770000000',false)===null,'shared numbers require email');
     $testPassword=bin2hex(random_bytes(14)).'X!';
@@ -135,6 +200,7 @@ try {
     $payments=request('payment.php?id='.$id,null,$sid);
     $path='payment.php?id='.$id;
     verifyHttp($payments['status']===200 && str_contains($payments['body'],'Normal payment at reception') && str_contains($payments['body'],'PayHere demo'),'payment choices');
+    verifyHttp(str_contains(request($path,null,$sid)['body'],'Test card details'),'guest demo card preview');
     foreach (['Visa','Mastercard','Amex','Discover','JCB','UnionPay','Diners Club','Maestro','Bank transfer','Online payment'] as $option) {
         verifyHttp(str_contains($payments['body'],$option),'missing '.$option);
     }
@@ -211,6 +277,25 @@ try {
             verifyHttp(booking($id)['status']==='cancelled' && demoLedger($id)['net']===0.0 && demoLedger($id)['refunded']===(float)$quote && refundAmount($id)===0.0,'full demo refund only once');
         }
     }
+    require_once dirname(__DIR__).'/parking-bays.php';
+    $parkingId=(int)$pdo->query("SELECT id FROM hms_services WHERE code='parking' AND is_active=1")->fetchColumn();
+    verifyHttp($parkingId>0,'parking service available');
+    $start=(new DateTimeImmutable($out))->modify('+10 days')->format('Y-m-d');
+    $end=(new DateTimeImmutable($start))->modify('+1 day')->format('Y-m-d');
+    request('booking.php',['room_id'=>$room['id'],'check_in'=>$start,'check_out'=>$end,'guests'=>1,'csrf'=>$csrf],$sid);
+    request('booking_activities.php',['services'=>[$parkingId],'csrf'=>$csrf],$sid);
+    $map=request('booking_payment.php',null,$sid)['body'];
+    verifyHttp(str_contains($map,'leafLot') && preg_match('/name="quoted_total" value="([0-9.]+)"/',$map,$matches)===1,'parking review and quote');
+    $params=['csrf'=>$csrf,'quoted_total'=>$matches[1],'vehicle'=>'bike','bay'=>'P30'];
+    verifyHttp(str_contains(request('booking_payment.php',$params,$sid)['body'],'Space unavailable'),'bike cannot take car space');
+    $params['vehicle']='van';
+    $id=followBooking(request('booking_payment.php',$params,$sid));$ids[]=$id;
+    verifyHttp(in_array('P30',parkingTaken($start,$end),true),'van hold takes shared bay');
+    verifyHttp(str_contains(request('booking_details.php?id='.$id,null,$sid)['body'],'Lane 5'),'route on reservation page');
+    verifyHttp(request('booking_payment.php',null,$sid)['location']==='payment.php?id='.$id,'recover active hold');
+    $pdo->prepare("UPDATE hms_bookings SET status='cancelled' WHERE id=?")->execute([$id]);
+    verifyHttp(!in_array('P30',parkingTaken($start,$end),true),'cancel releases space');
+    echo "Admin Pro staff, access control, actual/demo salary, duplicate/overpayment protection, attendance and search tests passed.\n";
     echo "Authenticated HTTP reservation, activities, price integrity, access controls, checkout and receipt tests passed.\n";
 } finally {
     foreach($ids as $id) {

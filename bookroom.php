@@ -1,6 +1,7 @@
 <?php
 
 require __DIR__ . '/config.php';
+require_once __DIR__.'/stay-guide.php';
 
 /*
 |--------------------------------------------------------------------------
@@ -80,8 +81,8 @@ uiHeader('Book room');
         <!-- Room Image -->
         <div>
 
-            <img src="<?= h(roomImage($room)) ?>" style="width:100%;border-radius:12px"
-                alt="<?= h($room['room_name'] ?? 'Room') ?>">
+            <img src="<?= h(glRoomPhoto($room)) ?>" style="width:100%;border-radius:12px"
+                alt="<?= h($room['room_type'] ?? 'Room') ?>">
 
         </div>
 
@@ -90,19 +91,19 @@ uiHeader('Book room');
         <div>
 
             <h1>
-                <?= h($room['room_name'] ?? 'Room') ?>
+                <?= h($room['room_type'] ?? 'Room') ?>
                 ·
                 <?= h($room['room_number'] ?? '') ?>
             </h1>
 
 
             <p>
-                <?= h($room['description'] ?? '') ?>
+                <?= h(glDescription($room)) ?>
             </p>
 
 
             <p>
-                <strong>Type:</strong>
+                <?=h(GL_LEVELS[glLevel($room)])?> · <strong>Type:</strong>
                 <?= h($room['room_type'] ?? '') ?>
 
                 ·
@@ -133,3 +134,4 @@ uiHeader('Book room');
     <a class="btn muted" href="rooms.php">Back to rooms</a>
 </section>
 <?php uiFooter(); ?>
+
