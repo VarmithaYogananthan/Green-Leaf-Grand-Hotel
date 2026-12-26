@@ -64,7 +64,7 @@ uiHeader('Extra Activities');
 .extras-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px;margin-top:22px;align-items:start}
 .extra-card{border:1px solid var(--line);border-radius:17px;overflow:hidden;background:white;box-shadow:0 8px 25px #22000012;overflow-wrap:anywhere}
 .extra-card:hover{border-color:#968252}
-.extra-card:has(:checked){border-color:#216146;background:#f1faf4;box-shadow:0 0 0 2px #216146}
+.extra-card:has(:checked){border-color:var(--maroon);background:#fdf2f0;box-shadow:0 0 0 2px var(--maroon)}
 .extra-card:focus-within{outline:3px solid #a88b47;outline-offset:2px}
 .extra-card label{margin:0;cursor:pointer}
 .extra-photo{display:block;position:relative;aspect-ratio:1.22;overflow:hidden;background:#eee3d6}
@@ -73,9 +73,9 @@ uiHeader('Extra Activities');
 .extra-copy{display:grid;gap:5px;padding:15px 18px}
 .extra-top,.bill-line{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .extra-icon{font-size:28px}
-.extra-card input[type=checkbox]{width:23px;height:23px;accent-color:#216146;cursor:pointer}
+.extra-card input[type=checkbox]{width:23px;height:23px;accent-color:var(--maroon);cursor:pointer}
 .extra-name{font:700 23px Georgia,serif;color:var(--maroon)}
-.extra-price{font-weight:700;color:#22563e}
+.extra-price{font-weight:700;color:var(--maroon)}
 .extra-card small{font-weight:400;color:#64594f}
 .extra-card details{margin:0 18px 16px;padding-top:12px;border-top:1px solid #eee;font-size:14px}
 .extra-card summary{cursor:pointer;font-weight:bold;color:var(--maroon)}

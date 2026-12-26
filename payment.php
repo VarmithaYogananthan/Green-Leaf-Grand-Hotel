@@ -14,16 +14,16 @@ if (localDemoEnabled()) $gatewayReady=false;
 $demoEnabled=localDemoEnabled() && ($held || $ledger['rows']) && guest()['role']==='customer';
 if ($ledger['rows'] && !$demoEnabled) errorPage('Demo reservation','Only the customer can pay this demo balance on localhost.',403);
 $methods=[
-    'visa'=>['Visa','#001f54','card','DEMO •••• 4242'],
-    'mastercard'=>['Mastercard','#ffda21','card','DEMO •••• 5555'],
-    'amex'=>['Amex','#007f82','card','DEMO •••• 1005'],
-    'discover'=>['Discover','#a65903','card','DEMO •••• 6011'],
-    'jcb'=>['JCB','#326839','card','DEMO •••• 3528'],
-    'unionpay'=>['UnionPay','#9b174e','card','DEMO •••• 6200'],
-    'diners'=>['Diners Club','#455b74','card','DEMO •••• 3000'],
-    'maestro'=>['Maestro','#5e36b6','card','DEMO •••• 6759'],
-    'online'=>['Online payment','#67267a','other','Demo wallet'],
-    'bank'=>['Bank transfer','#07545d','other','Demo bank payment']
+    'visa'=>['Visa','#440101','card','DEMO •••• 4242'],
+    'mastercard'=>['Mastercard','#e0b65f','card','DEMO •••• 5555'],
+    'amex'=>['Amex','#6b2426','card','DEMO •••• 1005'],
+    'discover'=>['Discover','#74402b','card','DEMO •••• 6011'],
+    'jcb'=>['JCB','#5a2026','card','DEMO •••• 3528'],
+    'unionpay'=>['UnionPay','#72243c','card','DEMO •••• 6200'],
+    'diners'=>['Diners Club','#5d3033','card','DEMO •••• 3000'],
+    'maestro'=>['Maestro','#773b4c','card','DEMO •••• 6759'],
+    'online'=>['Online payment','#57242c','other','Demo wallet'],
+    'bank'=>['Bank transfer','#440101','other','Demo bank payment']
 ];
 $providers=[
     'online'=>['Demo wallet','Google Pay','Apple Pay','PayPal','LankaQR','FriMi','eZ Cash','mCash'],
@@ -69,21 +69,21 @@ if ($demoEnabled):
 .demo-wrap{max-width:970px;margin:auto}
 .demo-head{display:flex;align-items:center;justify-content:space-between;gap:15px;flex-wrap:wrap}
 .demo-head h1,.demo-pay h2{font-family:Georgia,serif;color:#440101;margin:10px 0}
-.demo-head strong{font-size:25px;color:#194937}
+.demo-head strong{font-size:25px;color:var(--maroon)}
 .demo-pay fieldset{border:0;padding:0;margin:18px 0;min-width:0}
 .demo-pay legend{font-weight:bold;margin-bottom:9px}
 .methods{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:14px}
-.method{position:relative;color:white;padding:16px;min-height:130px;border-radius:15px;cursor:pointer;margin:0;display:flex;flex-direction:column;justify-content:space-between;background:radial-gradient(circle at 105% 0%,#ffffff32 0 32%,transparent 33%),linear-gradient(125deg,var(--tone),#151925);box-shadow:0 4px 10px #241c130e}
-.method:has(input[value="mastercard"]){color:#211900;background:radial-gradient(circle at 105% 0%,#ffffff52 0 32%,transparent 33%),linear-gradient(125deg,var(--tone),#ffbf0b)}
+.method{position:relative;color:white;padding:16px;min-height:130px;border-radius:15px;cursor:pointer;margin:0;display:flex;flex-direction:column;justify-content:space-between;background:radial-gradient(circle at 105% 0%,#ffffff32 0 32%,transparent 33%),linear-gradient(125deg,var(--tone),#280708);box-shadow:0 4px 10px #241c130e}
+.method:has(input[value="mastercard"]){color:#211900;background:radial-gradient(circle at 105% 0%,#ffffff52 0 32%,transparent 33%),linear-gradient(125deg,var(--tone),#f7d68b)}
 .method:has(input[value="mastercard"]) small{color:inherit}
-.method:has(input:checked){outline:3px solid #22714c;outline-offset:3px}
+.method:has(input:checked){outline:3px solid var(--maroon);outline-offset:3px}
 .method:focus-within{box-shadow:0 0 0 6px #e8c575}
 .method b{font:bold 21px Georgia,serif;max-width:85%}
-.method input[type=radio]{position:absolute;right:12px;top:14px;width:19px;height:19px;accent-color:#166441}
+.method input[type=radio]{position:absolute;right:12px;top:14px;width:19px;height:19px;accent-color:var(--maroon)}
 .method small{color:#fff;font-weight:500;letter-spacing:1px}
 .method i{display:block;width:30px;height:21px;border-radius:5px;background:linear-gradient(135deg,#d9ac57,#fff0b5,#b9914d);border:1px solid #ffe4a6}
 .demo-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
-.demo-actions button:first-child{flex:1;background:#174e3c;font-weight:bold}
+.demo-actions button:first-child{flex:1;background:var(--maroon);font-weight:bold}
 </style>
 <div class="demo-wrap">
 <a href="booking_details.php?id=<?=$id?>">← Reservation</a>
