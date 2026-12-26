@@ -20,6 +20,8 @@ $sections=[
  'services'=>['Activities and services',"SELECT id,code,name,price,billing_unit,is_active FROM hms_services",'id DESC','admin_dashboard.php#gl-activities',['id','code','name','price','billing_unit','is_active']],
  'rates'=>['Channel rates',"SELECT channel,discount_percent FROM hms_channel_rates",'channel','admin_dashboard.php#gl-rates',['channel','discount_percent']],
  'refunds'=>['Refunds',"SELECT f.id,p.booking_id,b.reference,f.amount,f.status,f.provider_reference,f.completed_at FROM hms_refunds f JOIN hms_payments p ON p.id=f.payment_id JOIN hms_bookings b ON b.id=p.booking_id",'id DESC','booking_details.php?id=',['id','booking_id','reference','amount','status','provider_reference','completed_at']],
+ 'leave'=>['Staff leave requests',"SELECT l.id,s.staff_code,s.full_name,l.leave_type,l.start_date,l.end_date,l.reason,l.status,l.decision_note,l.created_at FROM gl_staff_leave_requests l JOIN hms_staff s ON s.id=l.staff_id",'id DESC','admin_operations.php?view=leave&status=all&id=',['id','staff_code','full_name','leave_type','start_date','end_date','reason','status','decision_note','created_at']],
+ 'requests'=>['Guest requests & complaints',"SELECT gr.id,b.reference,b.guest_name,r.room_number,gr.request_type,gr.description,gr.priority,gr.status,s.full_name AS assigned_staff,gr.public_note,gr.created_at FROM gl_guest_requests gr JOIN hms_bookings b ON b.id=gr.booking_id JOIN hms_rooms r ON r.id=b.room_id LEFT JOIN hms_staff s ON s.id=gr.assigned_staff_id",'id DESC','admin_operations.php?view=requests&status=all&id=',['id','reference','guest_name','room_number','request_type','description','priority','status','assigned_staff','public_note','created_at']],
  'notifications'=>['Notification records',"SELECT id,booking_id,channel,event_name,status,created_at FROM hms_notifications",'id DESC','admin_dashboard.php#gl-notifications',['id','booking_id','channel','event_name','status','created_at']]
 ];
 if($category!=='all'&&!isset($sections[$category]))$category='all';
@@ -42,6 +44,7 @@ if($terms){
  }
 }
 function glResultLink(string $key,string $link,array $row): string {
+    if(str_starts_with($link,'admin_operations.php?'))return $link.(int)$row['id'];
     if(str_ends_with($link,'=')){
         $id=(int)($row[str_starts_with($link,'booking_details')?'booking_id':'staff_id']??0);
         $link.=$id;

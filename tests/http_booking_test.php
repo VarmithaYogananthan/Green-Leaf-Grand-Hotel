@@ -190,13 +190,111 @@ try {
         verifyHttp(request('staff_dashboard.php?view=attendance',$clock,$portalSid)['status']===303,'staff check-out succeeds');
         $findClock->execute([$sampleId]);verifyHttp($findClock->fetch()['left_at']!==null,'staff departure saved');
         verifyHttp(str_contains(request('greenleaf_payroll.php?staff_id='.$sampleId.'&month='.$month,null,$admin)['body'],'Staff (self-reported)'),'admin sees staff attendance source');
+        // Operations: staff and customer identities, leave approval, housekeeping and complaint lifecycle.
+        $leavePath='staff_operations.php?view=leave';$workPath='staff_operations.php?view=work';
+        $adminLeave='admin_operations.php?view=leave';$adminReq='admin_operations.php?view=requests';
+        verifyHttp(request($adminLeave,null,$portalSid)['location']==='admin_login.php','staff cannot approve leave');
+        verifyHttp(request($adminReq,null,$sid)['status']===403,'customer cannot administer requests');
+        verifyHttp(request('guest_requests.php',null,$portalSid)['location']==='login.php','staff cannot see guest requests');
+        $leaveDate=(new DateTimeImmutable('today',new DateTimeZone('Asia/Colombo')))->modify('+3 days')->format('Y-m-d');
+        $leave=['csrf'=>$portalCsrf,'action'=>'apply','staff_id'=>$otherStaffId,'start_date'=>$leaveDate,'end_date'=>$leaveDate,'leave_type'=>'personal','reason'=>'CI leave approval'];
+        verifyHttp(request($leavePath,$leave,$portalSid)['status']===303,'staff applies for leave');
+        $lr=$pdo->query("SELECT * FROM gl_staff_leave_requests WHERE reason='CI leave approval'")->fetch();
+        verifyHttp($lr && (int)$lr['staff_id']===$sampleId&&$lr['status']==='pending','leave starts pending for authenticated staff only');
+        $leaveId=(int)$lr['id'];
+        verifyHttp(str_contains(request($leavePath,$leave,$portalSid)['body'],'already have a pending or approved leave'),'overlapping application blocked');
+        verifyHttp(str_contains(request($adminLeave,null,$admin)['body'],'CI leave approval'),'admin sees pending leave');
+        verifyHttp(request($adminLeave,['csrf'=>$portalCsrf,'id'=>$leaveId,'action'=>'approved','note'=>'Forged'],$portalSid)['location']==='admin_login.php','staff cannot self approve');
+        verifyHttp(request($adminLeave,['csrf'=>$adminCsrf,'id'=>$leaveId,'action'=>'approved','note'=>'Approved by CI'],$admin)['status']===303,'admin approves leave');
+        verifyHttp(str_contains(request($leavePath,null,$portalSid)['body'],'Approved by CI'),'staff sees decision');
+        verifyHttp(str_contains(request($adminLeave,['csrf'=>$adminCsrf,'id'=>$leaveId,'action'=>'rejected','note'=>'Changed'],$admin)['body'],'already been decided'),'final decision protected');
+        $leave['start_date']=$leave['end_date']=(new DateTimeImmutable($leaveDate))->modify('+2 days')->format('Y-m-d');
+        $leave['reason']='CI leave rejection';
+        verifyHttp(request($leavePath,$leave,$portalSid)['status']===303,'new leave application');
+        $rejectId=(int)$pdo->query("SELECT id FROM gl_staff_leave_requests WHERE reason='CI leave rejection'")->fetchColumn();
+        verifyHttp(request($adminLeave,['csrf'=>$adminCsrf,'id'=>$rejectId,'action'=>'rejected','note'=>'Coverage unavailable'],$admin)['status']===303,'admin rejects leave');
+        verifyHttp(str_contains(request($leavePath,null,$portalSid)['body'],'Coverage unavailable'),'staff sees rejection reason');
+        // Use a disposable reservation fixture (removed before normal booking regression).
+        $fixtureRoom=(int)$pdo->query('SELECT id FROM hms_rooms ORDER BY id LIMIT 1')->fetchColumn();
+        $fixtureDay=(new DateTimeImmutable('today',new DateTimeZone('Asia/Colombo')))->format('Y-m-d');
+        $fixtureEnd=(new DateTimeImmutable($fixtureDay))->modify('+1 day')->format('Y-m-d');
+        $pdo->prepare("INSERT INTO hms_bookings(reference,user_id,room_id,guest_name,guest_email,guest_phone,source,check_in,check_out,guests,status,room_amount,extras_amount,total_amount) VALUES(?,?,?,?,?,?,'website',?,?,1,'confirmed',1000,0,1000)")
+            ->execute(['CI-OPS-'.bin2hex(random_bytes(5)),$users[0],$fixtureRoom,'CI Guest','ci-guest@example.invalid','+94770000000',$fixtureDay,$fixtureEnd]);
+        $opsBooking=(int)$pdo->lastInsertId();
+        try {
+            $clean=['csrf'=>$csrf,'action'=>'submit','booking_id'=>$opsBooking,'request_type'=>'room_cleaning','description'=>'CI clean room'];
+            verifyHttp(str_contains(request('guest_requests.php',$clean,$sid)['body'],'not available for that reservation'),'cleaning requires check-in');
+            $pdo->prepare("UPDATE hms_bookings SET status='checked_in',checked_in_at=UTC_TIMESTAMP() WHERE id=?")->execute([$opsBooking]);
+            $forged=$clean;$forged['csrf']=$otherCsrf;
+            verifyHttp(str_contains(request('guest_requests.php',$forged,$other)['body'],'not available for that reservation'),'customer cannot submit for another booking');
+            $badCsrf=$clean;$badCsrf['csrf']='bad';
+            verifyHttp(request('guest_requests.php',$badCsrf,$sid)['status']===403,'guest request requires CSRF');
+            verifyHttp(request('guest_requests.php',$clean,$sid)['status']===303,'guest requests cleaning');
+            $task=(int)$pdo->query("SELECT id FROM gl_guest_requests WHERE booking_id=".$opsBooking." AND request_type='room_cleaning'")->fetchColumn();
+            verifyHttp($task>0 && str_contains(request('guest_requests.php',$clean,$sid)['body'],'already exists'),'duplicate open task blocked');
+            verifyHttp(!str_contains(request('guest_requests.php',null,$other)['body'],'CI clean room'),'guest cannot see another booking request');
+            verifyHttp(str_contains(request($adminReq,null,$admin)['body'],'CI clean room'),'admin sees cleaning job');
+            verifyHttp(str_contains(request('greenleaf_admin_search.php?q=CI+clean+room&category=requests',null,$admin)['body'],'CI clean room'),'global search finds job');
+            $assignment=['csrf'=>$adminCsrf,'id'=>$task,'action'=>'assign','staff_id'=>$sampleId,'priority'=>'high','note'=>'Cleaning scheduled'];
+            verifyHttp(str_contains(request($adminReq,$assignment,$admin)['body'],'housekeeping department'),'cannot assign cleaning to wrong department');
+            $houseId=(int)$sampleRows[5]['id'];
+            $houseAccess=request('staff_access.php?staff_id='.$houseId,['csrf'=>$adminCsrf,'action'=>'enable'],$admin);
+            verifyHttp(preg_match('/readonly autocomplete="off" value="([a-f0-9]{24})"/',$houseAccess['body'],$houseTemp)===1,'housekeeper login enabled');
+            $houseLoginSid=bin2hex(random_bytes(24));$houseLoginCsrf=bin2hex(random_bytes(32));
+            session_id($houseLoginSid);session_start();$_SESSION=['csrf'=>$houseLoginCsrf];session_write_close();
+            $houseLogin=request('staff_login.php',['csrf'=>$houseLoginCsrf,'staff_code'=>$sampleRows[5]['staff_code'],'password'=>$houseTemp[1]],$houseLoginSid);
+            $houseSid=rotatedStaffSession($houseLogin);
+            verifyHttp(request($workPath,null,$houseSid)['location']==='staff_password.php','temporary password blocks work access');
+            $houseChange=request('staff_password.php',['csrf'=>pageCsrf(request('staff_password.php',null,$houseSid)),'current'=>$houseTemp[1],'new'=>bin2hex(random_bytes(12)),'repeat'=>'invalid'],$houseSid);
+            verifyHttp($houseChange['status']===200,'password mismatch remains on form');
+            $housePass=bin2hex(random_bytes(12));
+            $houseChange=request('staff_password.php',['csrf'=>pageCsrf(request('staff_password.php',null,$houseSid)),'current'=>$houseTemp[1],'new'=>$housePass,'repeat'=>$housePass],$houseSid);
+            $houseSid=rotatedStaffSession($houseChange);$houseCsrf=pageCsrf(request($workPath,null,$houseSid));
+            $assignment['staff_id']=$houseId;
+            verifyHttp(request($adminReq,$assignment,$admin)['status']===303,'admin assigns housekeeping');
+            verifyHttp(str_contains(request($workPath,null,$houseSid)['body'],'CI clean room'),'assigned housekeeper sees job');
+            verifyHttp(!str_contains(request($workPath,null,$portalSid)['body'],'CI clean room'),'other staff cannot view job');
+            verifyHttp(str_contains(request($workPath,['csrf'=>$portalCsrf,'request_id'=>$task,'action'=>'start','note'=>'Forged'],$portalSid)['body'],'not assigned to you'),'other staff cannot progress job');
+            $state=$pdo->prepare('SELECT status FROM gl_guest_requests WHERE id=?');
+            verifyHttp(request($workPath,['csrf'=>$houseCsrf,'request_id'=>$task,'action'=>'start','note'=>'Cleaning started'],$houseSid)['status']===303,'assigned staff starts work');
+            $state->execute([$task]);verifyHttp($state->fetchColumn()==='in_progress','work in progress persisted');
+            $houseLeave=['csrf'=>$houseCsrf,'action'=>'apply','start_date'=>$fixtureDay,'end_date'=>$fixtureDay,'leave_type'=>'personal','reason'=>'CI current leave'];
+            verifyHttp(request($leavePath,$houseLeave,$houseSid)['status']===303,'housekeeper applies today');
+            $houseLeaveId=(int)$pdo->query("SELECT id FROM gl_staff_leave_requests WHERE reason='CI current leave'")->fetchColumn();
+            verifyHttp(str_contains(request($adminLeave,['csrf'=>$adminCsrf,'id'=>$houseLeaveId,'action'=>'approved','note'=>''],$admin)['body'],'Reassign or close'),'active work blocks leave approval today');
+            verifyHttp(request($workPath,['csrf'=>$houseCsrf,'request_id'=>$task,'action'=>'finish','note'=>'Cleaning completed'],$houseSid)['status']===303,'assigned staff finishes work');
+            $state->execute([$task]);verifyHttp($state->fetchColumn()==='resolved','work resolved');
+            $guestProgress=request('guest_requests.php',null,$sid);
+            verifyHttp(str_contains($guestProgress['body'],'Cleaning completed')&&str_contains($guestProgress['body'],'Resolved')&&!str_contains($guestProgress['body'],$sampleRows[5]['staff_code']),'guest sees progress without employee details');
+            verifyHttp(request($adminLeave,['csrf'=>$adminCsrf,'id'=>$houseLeaveId,'action'=>'approved','note'=>''],$admin)['status']===303,'approve after active work resolved');
+            verifyHttp(request('guest_requests.php',$clean,$sid)['status']===303,'new cleaning request after completion');
+            $task2=(int)$pdo->query("SELECT MAX(id) FROM gl_guest_requests WHERE booking_id=".$opsBooking)->fetchColumn();
+            $assignment['id']=$task2;
+            verifyHttp(str_contains(request($adminReq,$assignment,$admin)['body'],'on approved leave'),'cannot assign staff on approved leave');
+            verifyHttp(request('guest_requests.php',['csrf'=>$csrf,'action'=>'cancel','request_id'=>$task2],$sid)['status']===303,'guest cancels pending request');
+            $complaint=$clean;$complaint['request_type']='complaint';$complaint['description']='CI private complaint';
+            verifyHttp(request('guest_requests.php',$complaint,$sid)['status']===303,'customer submits complaint');
+            $complaintId=(int)$pdo->query("SELECT MAX(id) FROM gl_guest_requests WHERE booking_id=".$opsBooking)->fetchColumn();
+            $assignment['id']=$complaintId;$assignment['staff_id']=$sampleId;
+            verifyHttp(str_contains(request($adminReq,$assignment,$admin)['body'],'Complaints are handled privately'),'complaints stay with admin');
+            verifyHttp(request($adminReq,['csrf'=>$adminCsrf,'id'=>$complaintId,'action'=>'acknowledge','priority'=>'urgent','note'=>'Investigating'],$admin)['status']===303,'admin acknowledges complaint');
+            verifyHttp(request($adminReq,['csrf'=>$adminCsrf,'id'=>$complaintId,'action'=>'resolve','priority'=>'urgent','note'=>'Complaint addressed'],$admin)['status']===303,'admin resolves complaint');
+            verifyHttp(str_contains(request('guest_requests.php',null,$sid)['body'],'Complaint addressed'),'guest sees complaint resolution');
+            verifyHttp(!str_contains(request($workPath,null,$houseSid)['body'],'CI private complaint'),'staff cannot see private complaint');
+            verifyHttp((int)$pdo->query('SELECT COUNT(*) FROM gl_guest_request_events WHERE request_id='.$task)->fetchColumn()===4,'cleaning timeline includes four transitions');
+            verifyHttp((float)$pdo->query('SELECT total_amount FROM hms_bookings WHERE id='.$opsBooking)->fetchColumn()===1000.0,'service requests do not change bill');
+            @unlink(getenv('HOTEL_TEST_SESSION_DIR').'/sess_'.$houseSid);
+        }finally{
+            $pdo->prepare('DELETE FROM hms_audit WHERE booking_id=?')->execute([$opsBooking]);
+            $pdo->prepare('DELETE FROM hms_bookings WHERE id=?')->execute([$opsBooking]);
+        }
         verifyHttp(request($staffPortalPath,['csrf'=>$adminCsrf,'action'=>'disable'],$admin)['status']===303,'administrator disables access');
         verifyHttp(request('staff_dashboard.php',null,$portalSid)['location']==='staff_login.php','disabled account revokes session immediately');
         @unlink(getenv('HOTEL_TEST_SESSION_DIR').'/sess_'.$portalSid);
     } finally {
         $sampleIds=$pdo->query("SELECT id FROM hms_staff WHERE staff_code LIKE 'GL-SAMPLE-%'")->fetchAll(PDO::FETCH_COLUMN);
         foreach($sampleIds as $sampleId){
-            foreach(['gl_salary_payments','gl_salary_months','gl_staff_attendance','gl_staff_profiles','hms_staff_shifts','hms_staff_services'] as $table)
+            foreach(['gl_staff_leave_requests','gl_salary_payments','gl_salary_months','gl_staff_attendance','gl_staff_profiles','hms_staff_shifts','hms_staff_services'] as $table)
                 $pdo->prepare('DELETE FROM '.$table.' WHERE staff_id=?')->execute([$sampleId]);
             $pdo->prepare('DELETE FROM hms_staff WHERE id=?')->execute([$sampleId]);
         }

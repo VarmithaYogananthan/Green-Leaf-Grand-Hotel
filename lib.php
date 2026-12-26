@@ -87,7 +87,7 @@ function uiHeader(string $title, bool $adminAuth=false): void {
         echo '<a href="login.php">Guest Login</a><a href="staff_login.php">Staff Login</a>';
     } else {
         if ($user['role'] === 'admin') echo '<a href="admin_dashboard.php">Admin dashboard</a>';
-        else echo '<a href="mybooking.php">My Bookings</a>';
+        else echo '<a href="mybooking.php">My Bookings</a><a href="guest_requests.php">Guest services</a>';
         echo '<form method="post" action="logout.php">'.csrfInput().'<button class="link" type="submit">Logout</button></form>';
     }
     echo '</nav></header><main class="wrap">';
