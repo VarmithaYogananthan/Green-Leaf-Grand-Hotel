@@ -38,6 +38,7 @@ jobs:
           php-version: '8.3'
           extensions: pdo_mysql, curl
           coverage: xdebug
+      - run: node tests/admin_navigation_test.cjs
       - run: composer install --no-interaction --prefer-dist
       - run: find . -path ./vendor -prune -o -name '*.php' -print0 | xargs -0 -n1 php -l
       - run: HOTEL_COVERAGE_FILE=/tmp/domain-coverage.json XDEBUG_MODE=coverage php -d auto_prepend_file=tests/coverage_bootstrap.php tests/domain_test.php

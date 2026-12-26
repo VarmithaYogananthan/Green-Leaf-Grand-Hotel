@@ -30,6 +30,8 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
 }
 uiHeader('Room rates');
 ?>
+<?php $glAdminPage='gl-rooms'; require __DIR__.'/greenleaf_admin_shell.php'; ?>
+
 <section class="panel"><a href="admin_dashboard.php">← Management</a>
 <h1>Nightly rates</h1><p>Compare your current LKR prices with editable suggestions. Only ticked rooms will change for new bookings.</p>
 <form method="post"><?=csrfInput()?>
@@ -40,4 +42,5 @@ uiHeader('Room rates');
 <td><input type="hidden" name="before[<?=$id?>]" value="<?=h((string)$r['price_per_night'])?>">
 <input aria-label="Rate for <?=h((string)$r['room_number'])?>" type="number" min="1" max="9999999.99" step="0.01" name="rate[<?=$id?>]" value="<?=h((string)($suggestions[glType($r)]??$r['price_per_night']))?>"></td></tr>
 <?php endforeach;?></tbody></table></div><button type="submit">Save selected rates</button></form></section>
+</div></div><script src="greenleaf_admin_tools.js?v=2" defer></script>
 <?php uiFooter(); ?>

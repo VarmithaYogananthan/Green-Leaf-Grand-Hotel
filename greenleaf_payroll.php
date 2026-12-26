@@ -60,7 +60,7 @@ $demoSalary=glCents((string)($payRow['demo_salary']??$profile['monthly_salary']?
 $remaining=max(0,$salary-$paid);$demoRemaining=max(0,$demoSalary-$demoPaid);
 uiHeader('Staff payroll & attendance');
 ?>
-<link rel="stylesheet" href="greenleaf_admin_pro.css">
+<?php $glAdminPage='gl-payroll'; require __DIR__.'/greenleaf_admin_shell.php'; ?>
 <p><a href="admin_dashboard.php?month=<?=h($month)?>#gl-payroll">← Admin dashboard / payroll</a> · <a href="staff_management.php">Shift roster</a> · <a href="greenleaf_admin_search.php">Search records</a></p>
 <h1>Staff payroll &amp; attendance</h1>
 <?php if($error):?><p class="alert error"><?=h($error)?></p><?php endif;?>
@@ -94,5 +94,5 @@ uiHeader('Staff payroll & attendance');
 <div class="table-scroll"><table><thead><tr><th>Date</th><th>Arrived</th><th>Left</th><th>Elapsed work time</th></tr></thead><tbody><?php foreach($attendance as $a):$minutes=$a['left_at']?max(0,(int)((strtotime($a['left_at'])-strtotime($a['arrived_at']))/60)):0;?><tr><td><?=h((string)$a['work_date'])?></td><td><?=h((string)$a['arrived_at'])?></td><td><?=h((string)($a['left_at']??'Still at work / not recorded'))?></td><td><?=$a['left_at']?intdiv($minutes,60).'h '.($minutes%60).'m':'—'?></td></tr><?php endforeach;?></tbody></table></div>
 <?php endif;?></section>
 <?php else:?><p>No staff yet. <a href="greenleaf_staff_details.php#staff-form">Add staff</a>.</p><?php endif;?>
-<script src="greenleaf_admin_tools.js" defer></script>
+</div></div><script src="greenleaf_admin_tools.js?v=2" defer></script>
 <?php uiFooter();?>

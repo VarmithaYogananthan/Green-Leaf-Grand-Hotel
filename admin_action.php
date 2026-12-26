@@ -66,7 +66,7 @@ try {
           error_log('Staff booking '.$id.' saved but external receipt could not be recorded: '.$paymentError->getMessage());
           audit((int)$admin['id'],$id,'staff_booking_receipt_failed','Manually reconcile externally received payment');
           flash('Booking created but receipt NOT recorded. Check actual third-party payment in dashboard.','error');
-          redirect('admin_dashboard.php');
+          redirect('admin_dashboard.php#gl-bookings');
        }
     }
     audit((int)$admin['id'],$id,'staff_booking',$source);$notifyId=$id;$notifyEvent='confirmed';flash('Staff booking confirmed. Confirm any external payment against the provider statement.','success');
@@ -127,4 +127,15 @@ try {
  } else throw new DomainException('Unknown admin action.');
 } catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();if($e instanceof DomainException)flash($e->getMessage(),'error');else {error_log('Admin action failed: '.$e->getMessage());flash('Action failed; inspect server logs.','error');}}
 if($notifyId!==null){try{bookingNotice($notifyId,$notifyEvent,$resendNotice);}catch(Throwable $e){error_log('Notification error: '.$e->getMessage());}}
-redirect('admin_dashboard.php');
+// Return to the screen that owns the submitted action, including validation failures.
+$screen=match($action){
+    'room_add','room_toggle'=>'gl-rooms',
+    'activity_prices','service_add','service_update'=>'gl-activities',
+    'rate_update'=>'gl-rates',
+    'staff_booking'=>'gl-reception',
+    'checkin','cancel','add_service','prepare_checkout','cash','complete_checkout','retry_notice','resend_notice'=>'gl-bookings',
+    'reconcile_refund'=>'gl-reconciliation',
+    'refund_record'=>'gl-refunds',
+    default=>'gl-dashboard',
+};
+redirect('admin_dashboard.php#'.$screen);
