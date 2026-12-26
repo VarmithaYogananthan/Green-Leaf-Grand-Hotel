@@ -17,7 +17,7 @@
 .yes-no{display:flex;gap:12px;flex-wrap:wrap;margin-top:20px}.choice.no{background:#e9e2d9;color:var(--ink)}
 button:disabled{opacity:.45;cursor:not-allowed}
 .food-option{display:flex;align-items:center;border:1px solid var(--line);padding:16px;border-radius:10px;gap:12px;cursor:pointer;margin:0}
-.food-option small{display:block;font-weight:400;color:var(--muted)}.food-check{display:none;margin-left:auto;color:#288344}.food-option:has(input:checked) .food-check{display:block}
+.food-option small{display:block;font-weight:400;color:var(--muted)}.food-check{display:none;margin-left:auto;color:var(--maroon)}.food-option:has(input:checked) .food-check{display:block}
 .food-note{margin:20px 0;color:var(--muted)}.summary-section{padding:12px 0;border-bottom:1px solid var(--line)}
 .summary-row{padding:8px 0}.small-row,.summary-empty{color:var(--muted)}
 .flow-error{background:#ffe8e8;color:#750000;padding:12px;border-radius:8px}

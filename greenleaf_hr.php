@@ -32,6 +32,8 @@ function glLocalDateTime(mixed $value): string {
     if (!$d || $d->format('Y-m-d\TH:i')!==$value) throw new DomainException('Enter a valid date and time.');
     return $d->format('Y-m-d H:i:s');
 }
+function glIsSampleStaff(string $code): bool { return str_starts_with(strtoupper($code),'GL-SAMPLE-'); }
+function glStaffDepartments(): array { return ['management','reception','food','housekeeping','security','spa','gym','swimming_pool','parking','maintenance']; }
 function glDemoPayrollEnabled(): bool { return function_exists('localDemoEnabled') && localDemoEnabled(); }
 function glPayrollRows(PDO $pdo,string $month): array {
     $q=$pdo->prepare("SELECT s.id,s.staff_code,s.full_name,s.job_title,s.employment_status,
@@ -105,6 +107,7 @@ function glRecordSalary(PDO $pdo,int $id,string $month,int $amount,string $mode,
     $pdo->beginTransaction();
     try {
         $staff=glStaffLock($pdo,$id);
+        if ($mode==='actual' && glIsSampleStaff((string)$staff['staff_code'])) throw new DomainException('Sample staff accept demo payments only.');
         $q=$pdo->prepare('SELECT id FROM gl_salary_payments WHERE request_key=?');
         $q->execute([$request]);
         if ($q->fetchColumn()) throw new DomainException('This payment was already submitted. Check the payment history.');

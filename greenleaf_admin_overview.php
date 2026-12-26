@@ -4,6 +4,8 @@ if (!isset($admin, $pdo) || ($admin['role'] ?? '') !== 'admin') {
     http_response_code(403);
     exit('Admin only.');
 }
+require_once __DIR__.'/greenleaf_hr.php';
+$glSampleStaffCount=0;
 $glStaff = $glPayments = $glDemoPayments = [];
 $glStaffError = $glPaymentError = $glDemoError = false;
 $glStaffCount = 0;
@@ -11,6 +13,7 @@ $glRealTotal = 0;
 $glDemoTotal = 0;
 try {
     $glStaffCount = (int)$pdo->query('SELECT COUNT(*) FROM hms_staff')->fetchColumn();
+    $glSampleStaffCount = (int)$pdo->query("SELECT COUNT(*) FROM hms_staff WHERE staff_code LIKE 'GL-SAMPLE-%'")->fetchColumn();
     $glStaff = $pdo->query("SELECT s.*, hr.monthly_salary,hr.start_time,hr.end_time, (SELECT GROUP_CONCAT(ss.service_name ORDER BY ss.service_name SEPARATOR ', ') FROM hms_staff_services ss WHERE ss.staff_id=s.id) AS departments FROM hms_staff s LEFT JOIN gl_staff_profiles hr ON hr.staff_id=s.id ORDER BY s.id DESC LIMIT 12")->fetchAll();
 } catch (PDOException $e) {
     error_log('Staff overview: '.$e->getMessage());
@@ -55,7 +58,10 @@ try {
     <?php if ($glStaffError): ?>
         <p class="alert error">Staff directory is unavailable. Run the Admin Pro database setup and check the staff table permissions.</p>
     <?php else: ?>
-        <p><strong><?= $glStaffCount ?></strong> staff member<?= $glStaffCount===1?'':'s' ?> registered</p>
+        <?php if(glDemoPayrollEnabled() && $glSampleStaffCount<10):?>
+            <form method="post" action="greenleaf_staff_details.php"><?=csrfInput()?><input type="hidden" name="action" value="seed_samples"><p class="small">Add 10 fictional staff with schedules and sample salaries. Existing staff records are preserved.</p><button>Add 10 sample staff</button></form>
+        <?php endif;?>
+        <p><strong><?= $glStaffCount ?></strong> staff member<?= $glStaffCount===1?'':'s' ?> registered<?php if($glSampleStaffCount):?> · <?= $glSampleStaffCount ?> sample staff<?php endif;?></p>
         <?php if (!$glStaff): ?>
             <p>No staff have been registered. Use Add staff to enter your hotel's staff details.</p>
         <?php else: ?>
@@ -63,7 +69,7 @@ try {
                 <thead><tr><th>Staff ID</th><th>Name / role</th><th>Department</th><th>Contact</th><th>Working time</th><th>Monthly salary</th><th>Status</th><th>Action</th></tr></thead>
                 <tbody><?php foreach ($glStaff as $glS): ?>
                     <tr><td><?=h((string)$glS['staff_code'])?></td>
-                        <td><strong><?=h((string)$glS['full_name'])?></strong><br><small><?=h((string)$glS['job_title'])?></small></td>
+                        <td><strong><?=h((string)$glS['full_name'])?></strong><br><small><?=h((string)$glS['job_title'])?><?php if(glIsSampleStaff((string)$glS['staff_code'])):?> · Sample staff<?php endif;?></small></td>
                         <td><?=h((string)($glS['departments']??'Not assigned'))?></td>
                         <td><?=h((string)($glS['phone']??''))?><br><?=h((string)($glS['email']??''))?></td>
                         <td><?=h(substr((string)($glS['start_time']??'—'),0,5).' → '.substr((string)($glS['end_time']??'—'),0,5))?></td><td><?=money($glS['monthly_salary']??0)?></td><td><span class="gl-status"><?=h(ucwords(str_replace('_',' ',(string)$glS['employment_status'])))?></span></td>

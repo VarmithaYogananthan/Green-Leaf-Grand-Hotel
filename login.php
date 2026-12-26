@@ -548,7 +548,7 @@ uiHeader($adminPortal ? 'Administrator Login' : 'Guest Login', $adminPortal);
     right: 0;
     padding: 28px;
     color: #fff;
-    background: linear-gradient(transparent, rgba(4,24,19,.92));
+    background: linear-gradient(transparent, rgba(44,5,5,.92));
     padding-top: 84px;
     text-shadow: 0 1px 5px #0009;
     display: flex;

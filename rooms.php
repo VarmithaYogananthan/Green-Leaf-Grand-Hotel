@@ -9,7 +9,7 @@ $currentUser=guest();
 uiHeader('Rooms');
 ?>
 <style>
-.gl-guide{background:#143e33;border-radius:18px;padding:22px;color:#fff;margin:22px 0}
+.gl-guide{background:var(--maroon);border-radius:18px;padding:22px;color:#fff;margin:22px 0}
 .gl-guide h2{color:white;font:28px Georgia;margin:0 0 14px}
 .gl-guide nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;position:static;background:none}
 .gl-guide a{color:white;padding:13px;background:#ffffff10;border:1px solid #ffffff30;border-radius:12px;line-height:1.5;text-decoration:none}

@@ -84,7 +84,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
 uiHeader('Booking Summary');
 ?>
 
-<link rel="stylesheet" href="booking-flow.css">
+<link rel="stylesheet" href="booking-flow.css?v=3">
 
 <div class="flow-container">
 
