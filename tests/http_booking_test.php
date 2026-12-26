@@ -100,7 +100,6 @@ try {
         verifyHttp($search['status']===200 && str_contains($search['body'],$staffCode) && str_contains($search['body'],'CI Staff Member') && !str_contains($search['body'],'Some categories could not be searched'),'database-wide search includes staff, attendance and salary');
         $dashboard=request('admin_dashboard.php?month='.$month,null,$admin);
         verifyHttp(str_contains($dashboard['body'],$staffCode) && str_contains($dashboard['body'],'Income less these expenses') && !str_contains($dashboard['body'],'Payroll tables are unavailable'),'dashboard financial and staff overview');
-        echo "Admin Pro staff, access control, actual/demo salary, duplicate/overpayment protection, attendance and search tests passed.\n";
     } finally {
         if($staffId){
             foreach(['gl_salary_payments','gl_salary_months','gl_staff_attendance','gl_staff_profiles','hms_staff_services'] as $table)
@@ -296,6 +295,7 @@ try {
     verifyHttp(request('booking_payment.php',null,$sid)['location']==='payment.php?id='.$id,'recover active hold');
     $pdo->prepare("UPDATE hms_bookings SET status='cancelled' WHERE id=?")->execute([$id]);
     verifyHttp(!in_array('P30',parkingTaken($start,$end),true),'cancel releases space');
+    echo "Admin Pro staff, access control, actual/demo salary, duplicate/overpayment protection, attendance and search tests passed.\n";
     echo "Authenticated HTTP reservation, activities, price integrity, access controls, checkout and receipt tests passed.\n";
 } finally {
     foreach($ids as $id) {
