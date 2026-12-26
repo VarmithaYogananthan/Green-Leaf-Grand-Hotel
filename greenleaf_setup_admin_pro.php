@@ -44,5 +44,7 @@ try {
         updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         FOREIGN KEY(staff_id) REFERENCES hms_staff(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-    echo "Admin Pro and Staff Portal database tables are ready. Existing hotel data preserved.".PHP_EOL;
+    require_once __DIR__.'/greenleaf_operations_schema.php';
+    glOperationsSchema($pdo);
+    echo "Admin Pro, Staff Portal and Hotel Operations database tables are ready. Existing hotel data preserved.".PHP_EOL;
 } catch(Throwable $e) { fwrite(STDERR,"Database setup stopped: ".$e->getMessage().PHP_EOL);exit(1); }

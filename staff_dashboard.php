@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__.'/config.php';
-require_once __DIR__.'/greenleaf_staff_portal.php';
+require_once __DIR__.'/greenleaf_operations.php';
 $staff=glRequireStaff($pdo);$id=(int)$staff['id'];$sample=glIsSampleStaff((string)$staff['staff_code']);
 $views=['overview'=>'Overview','shifts'=>'My shifts','attendance'=>'My attendance','salary'=>'My salary','profile'=>'My profile'];
 $view=is_string($_GET['view']??null)&&isset($views[$_GET['view']])?$_GET['view']:'overview';
@@ -51,12 +51,20 @@ $salary=glCents((string)($salaryRow['monthly_salary']??'0'));
 $paid=glCents((string)($salaryRow['actual_paid']??'0'));
 $demoSalary=glCents((string)($salaryRow['demo_salary']??'0'));
 $demoPaid=glCents((string)($salaryRow['demo_paid']??'0'));
+$opLeave=$opWork=null;
+if($view==='overview'){
+    try{
+        $q=$pdo->prepare("SELECT COUNT(*) FROM gl_staff_leave_requests WHERE staff_id=? AND status='pending'");$q->execute([$id]);$opLeave=(int)$q->fetchColumn();
+        $q=$pdo->prepare("SELECT COUNT(*) FROM gl_guest_requests WHERE assigned_staff_id=? AND status IN ('assigned','in_progress')");$q->execute([$id]);$opWork=(int)$q->fetchColumn();
+    }catch(Throwable $e){error_log('Staff operations overview: '.$e->getMessage());}
+}
 $clockStatus=$open?'Checked in':($todayRecord?'Completed today':'Not checked in');
 glStaffPortalHeader('Staff dashboard',true);
 ?>
 <div class="staff-layout">
     <aside class="staff-nav"><strong>Staff portal</strong><nav aria-label="Staff sections">
         <?php foreach($views as $key=>$label):?><a href="staff_dashboard.php?view=<?=h($key)?>"<?=$view===$key?' aria-current="page"':''?>><?=h($label)?></a><?php endforeach;?>
+        <a href="staff_operations.php?view=leave">My leave</a><a href="staff_operations.php?view=work">My work</a>
     </nav></aside>
     <div class="staff-main">
         <h1><?=h($views[$view])?></h1>
@@ -69,6 +77,7 @@ glStaffPortalHeader('Staff dashboard',true);
                 <div class="staff-metric"><small>Scheduled working hours</small><strong><?=h(glHours($profile['start_time']??null,$profile['end_time']??null))?></strong></div>
                 <div class="staff-metric"><small><?=$sample?'Demo salary remaining':'Actual salary remaining'?> · <?=h($month)?></small><strong><?=glSignedMoney(max(0,$sample?$demoSalary-$demoPaid:$salary-$paid))?></strong></div>
             </div>
+            <section class="panel"><h2>Leave &amp; work requests</h2><div class="staff-metrics"><a class="staff-metric" href="staff_operations.php?view=leave"><small>Pending leave applications</small><strong><?=h((string)($opLeave??'—'))?></strong></a><a class="staff-metric" href="staff_operations.php?view=work"><small>Open assigned jobs</small><strong><?=h((string)($opWork??'—'))?></strong></a></div></section>
             <section class="panel"><h2>Today's shifts</h2>
                 <?php if(!$shifts):?><p>No shifts specifically assigned for today. Your default schedule is <?=h(substr((string)($profile['start_time']??'—'),0,5).' – '.substr((string)($profile['end_time']??'—'),0,5))?>.</p>
                 <?php else:?><div class="table-scroll"><table><thead><tr><th>Department</th><th>Starts</th><th>Ends</th><th>Status</th></tr></thead><tbody><?php foreach($shifts as $shift):?><tr><td><?=h(ucwords(str_replace('_',' ',$shift['service_name'])))?></td><td><?=h($shift['starts_at'])?></td><td><?=h($shift['ends_at'])?></td><td><?=h($shift['shift_status'])?></td></tr><?php endforeach;?></tbody></table></div><?php endif;?>

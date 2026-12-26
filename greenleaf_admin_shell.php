@@ -11,6 +11,8 @@ $glNav = [
     'gl-reception' => ['Reception booking', $glDashLink.'#gl-reception'],
     'staff-details' => ['Staff details', $glDashLink.'#staff-details'],
     'gl-payroll' => ['Working hours & salary', $glDashLink.'#gl-payroll'],
+    'leave-requests' => ['Staff leave approvals', 'admin_operations.php?view=leave'],
+    'guest-requests' => ['Guest requests & complaints', 'admin_operations.php?view=requests'],
     'shifts' => ['Shift management', 'staff_management.php'],
     'payment-records' => ['Customer payments', $glDashLink.'#payment-records'],
     'gl-activities' => ['Activities', $glDashLink.'#gl-activities'],

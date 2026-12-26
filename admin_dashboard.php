@@ -8,6 +8,8 @@ $refunds=$pdo->query("SELECT f.*,p.booking_id,p.method,p.status AS payment_statu
 $reconcile=$pdo->query("SELECT p.*,b.reference FROM hms_payments p JOIN hms_bookings b ON b.id=p.booking_id WHERE p.status='reconciliation_required' ORDER BY p.id DESC LIMIT 100")->fetchAll();
 $chargebacks=$pdo->query("SELECT p.*,b.reference FROM hms_payments p JOIN hms_bookings b ON b.id=p.booking_id WHERE p.status='chargeback_review' ORDER BY p.id DESC LIMIT 100")->fetchAll();
 $notices=$pdo->query('SELECT booking_id,channel,event_name,status,error_detail,created_at FROM hms_notifications ORDER BY id DESC LIMIT 20')->fetchAll();
+require_once __DIR__.'/greenleaf_operations.php';
+try{$opMetrics=glOpMetrics($pdo);}catch(Throwable $e){error_log('Operations overview: '.$e->getMessage());$opMetrics=[];}
 uiHeader('Admin dashboard');?>
 <?php require __DIR__.'/greenleaf_admin_shell.php'; ?>
 <section id="gl-dashboard" class="gl-screen">
@@ -16,6 +18,12 @@ uiHeader('Admin dashboard');?>
         <a class="gl-metric" href="#gl-rooms"><small>Physical rooms</small><strong><?=count($rooms)?></strong></a>
         <a class="gl-metric" href="#gl-bookings"><small>Reservations in latest list</small><strong><?=count($bookings)?></strong></a>
         <a class="gl-metric" href="#gl-refunds"><small>Recent refunds awaiting action</small><strong><?=count(array_filter($refunds,fn($f)=>in_array($f['status'],['pending','processing'],true)))?></strong></a>
+    </div>
+    <div class="gl-metrics gl-overview-cards">
+        <a class="gl-metric" href="admin_operations.php?view=leave"><small>Pending staff leave</small><strong><?=h((string)($opMetrics['leave']??'—'))?></strong></a>
+        <a class="gl-metric" href="admin_operations.php?view=requests&amp;type=complaint"><small>Open complaints</small><strong><?=h((string)($opMetrics['complaints']??'—'))?></strong></a>
+        <a class="gl-metric" href="admin_operations.php?view=requests&amp;type=room_cleaning"><small>Open cleaning jobs</small><strong><?=h((string)($opMetrics['housekeeping']??'—'))?></strong></a>
+        <a class="gl-metric" href="admin_operations.php?view=requests"><small>Open service jobs (all types)</small><strong><?=h((string)($opMetrics['services']??'—'))?></strong></a>
     </div>
     <div class="actions"><a class="btn" href="room-rates.php">Room rates</a><a class="btn" href="reception_qr.php">Reception QR lookup</a></div>
     <p class="small">Only verified admin accounts can change bookings. Phone/walk-in bookings may be confirmed by staff without immediate payment; local demo payments are listed separately.</p>

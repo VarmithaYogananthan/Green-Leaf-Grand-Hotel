@@ -108,3 +108,12 @@ Verified late payments for cancelled or expired bookings automatically create a 
 5. Staff salary is read-only; demo and actual balances are separated. The sample roster supports demo card payouts only.
 
 Staff login uses password hashes, per-account and per-session login attempt limits, session regeneration, CSRF checks, and revocation on password reset/disable. Sessions have a 30-minute idle and 8-hour absolute timeout. Staff portal passwords require HTTPS except for configured localhost. Staff password recovery is administrator-managed (not the public email OTP flow). For public deployment use HTTPS and review/configure the web-server and operational security controls.
+
+### Hotel operations (staff leave and guest services)
+
+For an existing WAMP installation, back up the database and copy the updated PHP/CSS files first. Run `php greenleaf_setup_admin_pro.php` from the hotel directory. The migration is additive and safe to rerun; do not reimport the fresh schema over an existing database.
+
+- Staff portal: **My leave** (apply, withdraw pending applications, view admin approval/rejection), **My work** (assigned requests, start work, record completion). Admin remains responsible for adjusting conflicting shifts. Approved leave for today requires open work to be reassigned or closed; leave does not automatically change salary.
+- Customer: **Guest services** or the reservation details page. Checked-in guests can request cleaning, maintenance, room service or other assistance; eligible reservations can submit complaints. Requests are saved and show a progress history. One open request per booking and type; pending requests can be cancelled. Service submissions do not add charges.
+- Admin: **Staff leave approvals**, **Guest requests & complaints**. Search by names, codes, requests, rooms, booking references, statuses and dates. Prioritize, assign/reassign an active enabled employee, track, acknowledge complaints privately, resolve/reject with a response or reopen. Housekeeping, maintenance and food tasks require the corresponding staff department. Assignment excludes staff on approved leave today. Work status after checkout requires admin review. No guest contact details are exposed to staff.
+- Staff accounts must be enabled by admin before assignments. Staff use their own password-protected portal. No new email/OTP, automatic pay deductions or real payment transfers are introduced.

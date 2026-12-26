@@ -43,6 +43,7 @@ if (in_array($b['status'],['held','confirmed','checked_in','checkout_pending'],t
         <p><strong>Check-in</strong><br><?=h($b['check_in'].' '.cfg('check_in_time','14:00'))?> SLST</p>
         <p><strong>Check-out</strong><br><?=h($b['check_out'].' '.cfg('check_out_time','11:00'))?> SLST</p>
     </div>
+    <?php if(($u['role']??'')==='customer'&&(int)$b['user_id']===(int)$u['id']):?><p><a class="btn" href="guest_requests.php?booking_id=<?=$id?>">Guest services &amp; complaints</a></p><?php endif;?>
     <h2>Itemized bill</h2>
     <div class="table-scroll"><table><thead><tr><th>Item</th><th>Amount</th></tr></thead><tbody>
         <tr><td>Room charge</td><td><?=money($b['room_amount'])?></td></tr>
