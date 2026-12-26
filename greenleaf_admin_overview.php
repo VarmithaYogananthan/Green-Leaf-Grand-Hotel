@@ -47,11 +47,7 @@ try {
 .gl-overview-table{font-size:14px}
 .gl-overview-table td{overflow-wrap:anywhere}
 </style>
-<div class="gl-overview-nav" aria-label="Hotel management shortcuts">
-    <a class="btn" href="#staff-details">Staff details</a>
-    <a class="btn" href="#payment-records">Payment records</a>
-</div>
-<section class="panel" id="staff-details">
+<section class="panel gl-screen" id="staff-details">
     <div class="gl-overview-head">
         <h2>Staff details</h2>
         <div class="actions"><a class="btn" href="greenleaf_staff_details.php#staff-form">Add staff</a><a class="btn muted" href="greenleaf_staff_details.php">View / edit staff</a><a class="btn muted" href="staff_management.php">Manage shifts</a><a class="btn" href="#gl-payroll">Salary &amp; work hours</a></div>
@@ -78,7 +74,7 @@ try {
         <?php endif; ?>
     <?php endif; ?>
 </section>
-<section class="panel" id="payment-records">
+<section class="panel gl-screen" id="payment-records">
     <div class="gl-overview-head"><h2>Payment records</h2><a class="btn muted" href="admin_dashboard.php#payment-records">Refresh payments</a></div>
     <div class="gl-stat-grid">
         <div class="gl-stat"><small>Actual payments marked paid (gross)</small><strong><?= $glPaymentError?'Unavailable':money($glRealTotal) ?></strong><small>Before refunds</small></div>

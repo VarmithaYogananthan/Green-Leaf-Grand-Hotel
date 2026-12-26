@@ -52,6 +52,14 @@ try {
     }
     $dashboard=request('admin_dashboard.php',null,$admin);
     verifyHttp($dashboard['status']===200 && str_contains($dashboard['body'],'gl-admin-nav') && str_contains($dashboard['body'],'gl-bookings') && str_contains($dashboard['body'],'gl-payroll') && !str_contains($dashboard['body'],'Payroll tables are unavailable'),'Admin Pro sidebar and salary dashboard');
+    foreach (['gl-dashboard','gl-rooms','gl-bookings','gl-reception','staff-details','gl-payroll','payment-records','gl-activities','gl-rates','gl-refunds','gl-reconciliation','gl-chargebacks','gl-notifications'] as $screen) {
+        $pattern='~<section\b[^>]*class="[^"]*\bgl-screen\b[^"]*"[^>]*id="'.preg_quote($screen,'~').'"|<section\b[^>]*id="'.preg_quote($screen,'~').'"[^>]*class="[^"]*\bgl-screen\b[^"]*"~';
+        verifyHttp(preg_match_all($pattern,$dashboard['body'])===1 && str_contains($dashboard['body'],'href="#'.$screen.'"'),'unique navigable admin screen: '.$screen);
+    }
+    foreach (['staff_management.php'=>'shifts','greenleaf_admin_search.php'=>'search','greenleaf_staff_details.php'=>'staff-details','greenleaf_payroll.php'=>'gl-payroll','room-rates.php'=>'gl-rooms','reception_qr.php'=>'gl-reception'] as $path=>$screen) {
+        $adminPage=request($path,null,$admin);
+        verifyHttp($adminPage['status']===200 && str_contains($adminPage['body'],'data-gl-nav="'.$screen.'" class="gl-active" aria-current="page"') && str_contains($adminPage['body'],'href="admin_dashboard.php#gl-bookings"'),'sidebar persists on '.$path);
+    }
     $staffCode='CI-'.bin2hex(random_bytes(5));$staffId=0;$month=glMonth();$payrollPath='';
     try {
         $form=['csrf'=>$adminCsrf,'staff_code'=>$staffCode,'full_name'=>'CI Staff Member','job_title'=>'Receptionist','phone'=>'','email'=>'','department'=>'reception','monthly_salary'=>'50000.00','start_time'=>'08:00','end_time'=>'17:00'];
@@ -153,13 +161,13 @@ try {
         $page=request('admin_dashboard.php',null,$admin);
         verifyHttp(str_contains($page['body'],'Save activity prices') && str_contains($page['body'],'prices['.$first.']'),'admin price setup');
         $set=['action'=>'activity_prices','csrf'=>$adminCsrf,'prices'=>[$first=>'1000.50',$second=>'invalid']];
-        request('admin_action.php',$set,$admin);
+        verifyHttp(request('admin_action.php',$set,$admin)['location']==='admin_dashboard.php#gl-activities','invalid activity form returns to activities');
         $rate=static fn($id)=>(float)$pdo->query("SELECT price FROM hms_services WHERE id=".(int)$id)->fetchColumn();
         verifyHttp($rate($first)===0.0,'invalid batch rolled back');
         $set['prices'][$second]='2000';
         request('admin_action.php',array_replace($set,['csrf'=>$csrf]),$sid);
         verifyHttp($rate($first)===0.0,'customers cannot change prices');
-        request('admin_action.php',$set,$admin);
+        verifyHttp(request('admin_action.php',$set,$admin)['location']==='admin_dashboard.php#gl-activities','saved activity prices return to activities');
         verifyHttp($rate($first)===1000.5 && $rate($second)===99.0,'save only zero prices');
     } finally {
         foreach ($snapshot as $key=>$old) $pdo->prepare('UPDATE hms_services SET price=? WHERE id=?')->execute([$old,$key]);
@@ -214,7 +222,7 @@ try {
     request('customer_booking_action.php',['csrf'=>$csrf,'booking_id'=>$id,'action'=>'pay_at_reception'],$sid);
     verifyHttp(booking($id)['status']==='confirmed' && paidAmount($id)===0.0,'reception confirmation is unpaid');
     verifyHttp(request('admin_action.php',['csrf'=>$csrf,'booking_id'=>$id,'action'=>'checkin'],$sid)['status']===403,'customer cannot use admin check-in');
-    request('admin_action.php',['csrf'=>$adminCsrf,'booking_id'=>$id,'action'=>'checkin','id_checked'=>'1'],$admin);
+    verifyHttp(request('admin_action.php',['csrf'=>$adminCsrf,'booking_id'=>$id,'action'=>'checkin','id_checked'=>'1'],$admin)['location']==='admin_dashboard.php#gl-bookings','check-in returns to bookings');
     verifyHttp($pdo->query("SELECT detail FROM hms_audit WHERE action='checkin' AND booking_id=".(int)$id)->fetchColumn()==='ID checked in person','record verification without ID number');
     verifyHttp(booking($id)['status']==='checked_in','staff checked in');
     request('customer_booking_action.php',['csrf'=>$csrf,'booking_id'=>$id,'action'=>'cancel','reason'=>'no'],$sid);

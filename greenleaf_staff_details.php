@@ -68,7 +68,7 @@ try {
 }
 uiHeader('Staff details');
 ?>
-<link rel="stylesheet" href="greenleaf_admin_pro.css">
+<?php $glAdminPage='staff-details'; require __DIR__.'/greenleaf_admin_shell.php'; ?>
 <p><a href="admin_dashboard.php#staff-details">← Admin dashboard</a> · <a href="staff_management.php">Shift management</a> · <a href="greenleaf_payroll.php">Payroll</a> · <a href="greenleaf_admin_search.php">Search all</a></p>
 <h1>Staff details</h1>
 <?php if ($error): ?><p class="alert error"><?=h($error)?></p><?php endif; ?>
@@ -100,5 +100,5 @@ uiHeader('Staff details');
         <tbody><?php foreach($staff as $s): ?><tr><td><?=h((string)$s['staff_code'])?></td><td><?=h((string)$s['full_name'])?></td><td><?=h((string)$s['job_title'])?></td><td><?=h((string)($s['departments']??'Not assigned'))?></td><td><?=h((string)($s['phone']??''))?></td><td><?=h((string)($s['email']??''))?></td><td><?=h(substr((string)($s['start_time']??'—'),0,5).' → '.substr((string)($s['end_time']??'—'),0,5))?><br><?=h(glHours($s['start_time'],$s['end_time']))?></td><td><?=money($s['monthly_salary']??0)?></td><td><?=h((string)$s['employment_status'])?></td><td><a href="?edit=<?=(int)$s['id']?>#staff-form">Edit</a> · <a href="greenleaf_payroll.php?staff_id=<?=(int)$s['id']?>#pay">Payroll</a></td></tr><?php endforeach; ?></tbody>
     </table></div><?php endif; ?>
 </section>
-<script src="greenleaf_admin_tools.js" defer></script>
+</div></div><script src="greenleaf_admin_tools.js?v=2" defer></script>
 <?php uiFooter(); ?>

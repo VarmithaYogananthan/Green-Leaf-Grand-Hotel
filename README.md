@@ -91,7 +91,7 @@ Verified late payments for cancelled or expired bookings automatically create a 
 
 ## Admin Pro: staff, attendance, payroll and search
 
-- Admin dashboard includes a responsive sidebar, section filters and database-wide search (bookings, rooms, guests, staff, shifts, attendance, salary and payment records).
+- Admin dashboard includes a responsive sidebar that opens only the selected screen (Overview by default), remembers the selected screen in the URL, returns to the relevant screen after saving, and provides section filters and database-wide search (bookings, rooms, guests, staff, shifts, attendance, salary and payment records).
 - Add/edit staff and set default monthly salary and scheduled start/end times. Record actual attendance by date; an overnight finish is supported.
 - Select a month and record a partial/full salary payout after verifying its external receipt. The remaining salary and recorded monthly hotel-income subtotal update automatically. Amounts use integer cents, a locked monthly obligation, a staff row lock and unique receipt/request keys to prevent overpayment or duplicate submissions. No outbound transfer is performed; card/bank/cash are recorded methods.
 - Local sandbox demo card payments are separately accounted for and cannot reduce actual salary or revenue. No card number, CVV or PIN is collected. For real guest card payments, PayHere hosted checkout is unchanged.

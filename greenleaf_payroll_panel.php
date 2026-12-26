@@ -18,7 +18,7 @@ $glDemoMode=glDemoPayrollEnabled()||$glDemoPaidTotal>0;
 $glDemoRevenue=null;
 if($glDemoMode){try{$glDemoRevenue=glDemoRevenue($pdo,$glMonth);}catch(Throwable $e){error_log('Monthly demo income: '.$e->getMessage());}}
 ?>
-<section class="panel gl-searchable" id="gl-payroll">
+<section class="panel gl-screen gl-searchable" id="gl-payroll">
     <div class="gl-overview-head"><h2>Staff work hours &amp; monthly salary</h2><a class="btn" href="greenleaf_payroll.php?month=<?=h($glMonth)?>">Manage payroll &amp; attendance</a></div>
     <form method="get" action="admin_dashboard.php#gl-payroll" class="gl-filter-row">
         <label>Salary month<input name="month" type="month" value="<?=h($glMonth)?>" required></label><button>View month</button>

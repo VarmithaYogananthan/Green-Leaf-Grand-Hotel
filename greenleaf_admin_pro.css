@@ -6,7 +6,7 @@
 .gl-nav-title small{display:block;font:12px system-ui;color:#766e68;margin-top:4px}
 .gl-admin-nav nav{display:grid;gap:4px}.gl-admin-nav nav a{text-decoration:none;color:#403531;padding:10px 12px;border-radius:8px;font-size:14px;font-weight:550}
 .gl-admin-nav nav a:hover,.gl-admin-nav nav a.gl-active{color:white;background:#440101}.gl-admin-content{min-width:0}
-.gl-admin-content section[id]{scroll-margin-top:18px}.gl-nav-toggle{display:block;grid-column:1/-1;justify-self:start}.gl-nav-collapsed{grid-template-columns:minmax(0,1fr)}.gl-nav-collapsed .gl-admin-nav{display:none}
+.gl-admin-content section[id]{scroll-margin-top:18px}.gl-nav-toggle{display:none;grid-column:1/-1;justify-self:start}
 .gl-global-search{margin:0 0 18px;background:#fff;border:1px solid #e7ddd3;border-radius:12px;padding:16px}
 .gl-global-search label{margin:0 0 6px}.gl-global-search>div{display:flex;gap:8px}.gl-global-search input{flex:1;min-width:0}.gl-local-search{margin:12px 0;max-width:440px}
 .gl-local-search label{font-size:13px;margin:0 0 3px}.gl-local-search small{display:block;color:#766e68}
@@ -17,6 +17,24 @@
 .gl-balance-paid{color:#176239;font-weight:bold}.gl-balance-due{color:#843500;font-weight:bold}
 .gl-filter-row{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:12px 0}.gl-filter-row label{margin:0;min-width:170px}
 .gl-admin-content h1{margin:0 0 12px}
-@media(max-width:900px){.gl-admin-layout{grid-template-columns:minmax(0,1fr);gap:10px}.gl-nav-toggle{display:block;justify-self:start}.gl-admin-nav{display:none;position:static;max-height:none}.gl-admin-nav.gl-nav-open,.gl-nav-collapsed .gl-admin-nav.gl-nav-open{display:block}.gl-admin-nav nav{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+@media(max-width:900px){.gl-admin-layout{grid-template-columns:minmax(0,1fr);gap:12px}.gl-admin-nav{position:static;max-height:none}.gl-admin-nav nav{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
 
-.gl-section-anchor{display:block;scroll-margin-top:18px}
+
+/* Independent sidebar screens; also usable through hash links without JavaScript. */
+.gl-dashboard-views:not(.gl-views-ready) > .gl-screen{display:none}
+.gl-dashboard-views:not(.gl-views-ready) > .gl-screen:target,
+.gl-dashboard-views:not(.gl-views-ready):not(:has(> .gl-screen:target)) > #gl-dashboard{display:block}
+.gl-dashboard-views:not(.gl-views-ready):has(#activity-prices:target) > #gl-activities{display:block}
+.gl-dashboard-views:not(.gl-views-ready):has(#activity-prices:target) > #gl-dashboard{display:none}
+.gl-admin-layout{grid-template-columns:230px minmax(0,1fr)}
+.gl-overview-cards a{text-decoration:none;color:inherit;background:#fff}
+.gl-overview-cards a:hover{border-color:#440101}
+.gl-screen>h1{margin-bottom:16px}
+.gl-screen.panel>.gl-overview-head{margin-bottom:12px}
+.gl-screen:focus-visible,.gl-admin-nav a:focus-visible{outline:2px solid #8a4c22;outline-offset:3px}
+@media(max-width:900px){
+    .gl-admin-layout{grid-template-columns:minmax(0,1fr)}
+    .gl-nav-enhanced .gl-nav-toggle{display:block}
+    .gl-nav-enhanced .gl-admin-nav{display:none}
+    .gl-nav-enhanced .gl-admin-nav.gl-nav-open{display:block}
+}
