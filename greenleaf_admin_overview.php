@@ -58,6 +58,9 @@ try {
     <?php if ($glStaffError): ?>
         <p class="alert error">Staff directory is unavailable. Run the Admin Pro database setup and check the staff table permissions.</p>
     <?php else: ?>
+        <?php if(glDemoPayrollEnabled()):?>
+        <form method="post" action="staff_access.php" class="actions"><?=csrfInput()?><input type="hidden" name="action" value="setup_demo_manager"><button>Set up demo Manager login</button><span class="small">Creates the sample manager if missing; never resets an existing password.</span></form>
+        <?php endif;?>
         <?php if(glDemoPayrollEnabled() && $glSampleStaffCount<10):?>
             <form method="post" action="greenleaf_staff_details.php"><?=csrfInput()?><input type="hidden" name="action" value="seed_samples"><p class="small">Add 10 fictional staff with schedules and sample salaries. Existing staff records are preserved.</p><button>Add 10 sample staff</button></form>
         <?php endif;?>

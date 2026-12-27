@@ -19,7 +19,7 @@ function glSampleStaffRoster(): array {
     ];
 }
 
-function glSeedSampleStaff(PDO $pdo,int $adminId): int {
+function glSeedSampleStaff(PDO $pdo,int $adminId,?array $onlyIndexes=null): int {
     if(!glDemoPayrollEnabled()) throw new DomainException('Sample staff can only be added in the local demo.');
     $pdo->beginTransaction();
     try {
@@ -30,6 +30,7 @@ function glSeedSampleStaff(PDO $pdo,int $adminId): int {
         $date=(new DateTimeImmutable('tomorrow',new DateTimeZone('Asia/Colombo')));
         $added=0;
         foreach(glSampleStaffRoster() as $index=>[$name,$role,$department,$salary,$start,$end,$duty]){
+            if($onlyIndexes!==null && !in_array($index,$onlyIndexes,true))continue;
             $code=sprintf('GL-SAMPLE-%03d',$index+1);
             $read->execute([$code]);
             if($read->fetchColumn()!==false)continue; // Never overwrite a profile or salary.

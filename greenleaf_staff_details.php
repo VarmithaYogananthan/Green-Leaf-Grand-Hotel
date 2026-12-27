@@ -51,6 +51,7 @@ try {
         audit((int)$admin['id'],null,$editing?'staff_updated':'staff_added',$values['staff_code']);
         $pdo->commit();
         flash($editing?'Staff details updated.':'Staff member added.','success');
+        if(($_POST['after_save']??'')==='login')redirect('staff_access.php?staff_id='.$staffId);
         redirect('admin_dashboard.php#staff-details');
     } elseif ($editing) {
         $q=$pdo->prepare('SELECT * FROM hms_staff WHERE id=?');
@@ -78,6 +79,10 @@ uiHeader('Staff details');
 <?php $glAdminPage='staff-details'; require __DIR__.'/greenleaf_admin_shell.php'; ?>
 <p><a href="admin_dashboard.php#staff-details">← Admin dashboard</a> · <a href="staff_management.php">Shift management</a> · <a href="greenleaf_payroll.php">Payroll</a> · <a href="greenleaf_admin_search.php">Search all</a></p>
 <h1>Staff details</h1>
+<?php if(glDemoPayrollEnabled()):?>
+<form class="panel" method="post" action="staff_access.php"><?=csrfInput()?><input type="hidden" name="action" value="setup_demo_manager"><h2>Demo Manager account</h2><p>Set up the fictional Hotel Manager (GL-SAMPLE-001) and generate a one-time temporary password only if no login exists. Existing profile and password are preserved.</p><button>Set up demo Manager login</button></form>
+<?php endif;?>
+
 <?php if(glDemoPayrollEnabled() && count(array_filter($staff,fn($s)=>glIsSampleStaff((string)$s['staff_code'])))<10):?>
 <form class="panel" method="post"><?=csrfInput()?><input type="hidden" name="action" value="seed_samples"><p>Add 10 fictional staff with work schedules and sample salaries for the local project. Existing records are preserved.</p><button>Add 10 sample staff</button></form>
 <?php endif;?>
@@ -100,6 +105,7 @@ uiHeader('Staff details');
         </div>
         <p class="small">Staff information is private and accessible only to administrators. Existing shift assignments remain unchanged.</p>
         <button><?= $editing?'Save changes':'Add staff' ?></button>
+        <button class="muted" name="after_save" value="login"><?= $editing?'Save &amp; manage login':'Add staff &amp; manage login' ?></button>
         <?php if($editing): ?><a class="btn muted" href="greenleaf_staff_details.php#staff-form">Cancel edit</a><?php endif; ?>
     </form>
 </section>
