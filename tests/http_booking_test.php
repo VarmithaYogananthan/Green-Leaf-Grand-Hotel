@@ -70,11 +70,11 @@ try {
     }
     $staffCode='CI-'.bin2hex(random_bytes(5));$staffId=0;$month=glMonth();$payrollPath='';
     try {
-        $form=['csrf'=>$adminCsrf,'staff_code'=>$staffCode,'full_name'=>'CI Staff Member','job_title'=>'Receptionist','phone'=>'','email'=>'','department'=>'reception','monthly_salary'=>'50000.00','start_time'=>'08:00','end_time'=>'17:00'];
+        $form=['csrf'=>$adminCsrf,'staff_code'=>$staffCode,'full_name'=>'CI Staff Member','job_title'=>'Receptionist','phone'=>'','email'=>'','department'=>'reception','monthly_salary'=>'50000.00','start_time'=>'08:00','end_time'=>'17:00','after_save'=>'login'];
         verifyHttp(request('greenleaf_staff_details.php',$form,$sid)['status']===403,'customer cannot add staff');
         $response=request('greenleaf_staff_details.php',$form,$admin);
         $find=$pdo->prepare('SELECT id FROM hms_staff WHERE staff_code=?');$find->execute([$staffCode]);$staffId=(int)$find->fetchColumn();
-        verifyHttp($response['status']===303 && $staffId>0,'staff added');
+        verifyHttp($response['status']===303 && $staffId>0 && $response['location']==='staff_access.php?staff_id='.$staffId,'staff added and manage login opened');
         $staffRows=glPayrollRows($pdo,$month);$staffRow=array_values(array_filter($staffRows,fn($r)=>(int)$r['id']===$staffId))[0];
         verifyHttp(glCents((string)$staffRow['monthly_salary'])===5000000 && glHours($staffRow['start_time'],$staffRow['end_time'])==='9h 0m','salary and work schedule saved');
         $payrollPath='greenleaf_payroll.php?staff_id='.$staffId.'&month='.$month;
@@ -132,6 +132,20 @@ try {
     try {
         verifyHttp(request('greenleaf_staff_details.php',array_replace($seed,['csrf'=>$csrf]),$sid)['status']===403,'customer cannot seed staff');
         $actualBefore=glRevenue($pdo,$month);
+        $managerSetup=['csrf'=>$adminCsrf,'action'=>'setup_demo_manager'];
+        verifyHttp(str_contains($dashboard['body'],'Set up demo Manager login'),'dashboard exposes demo manager setup');
+        verifyHttp(request('staff_access.php',array_replace($managerSetup,['csrf'=>$csrf]),$sid)['status']===403,'customer cannot provision manager');
+        verifyHttp(request('staff_access.php',array_replace($managerSetup,['csrf'=>'invalid']),$admin)['status']===403,'manager provisioning requires CSRF');
+        verifyHttp((int)$pdo->query("SELECT COUNT(*) FROM hms_staff WHERE staff_code LIKE 'GL-SAMPLE-%'")->fetchColumn()===0,'unauthorized setup does not create records');
+        $managerSetupResponse=request('staff_access.php',$managerSetup,$admin);
+        verifyHttp($managerSetupResponse['status']===200 && str_contains($managerSetupResponse['body'],'Demo manager profile and login are ready.') && preg_match('/readonly autocomplete="off" value="([a-f0-9]{24})"/',$managerSetupResponse['body'],$temp)===1,'one-click sample manager and temporary login');
+        verifyHttp((int)$pdo->query("SELECT COUNT(*) FROM hms_staff WHERE staff_code LIKE 'GL-SAMPLE-%'")->fetchColumn()===1,'only manager created');
+        $managerAccount=$pdo->query("SELECT a.staff_id,a.password_hash,a.session_key,a.enabled,a.must_change_password FROM gl_staff_accounts a JOIN hms_staff s ON s.id=a.staff_id WHERE s.staff_code='GL-SAMPLE-001'")->fetch();
+        verifyHttp($managerAccount && password_verify($temp[1],$managerAccount['password_hash']) && (int)$managerAccount['must_change_password']===1,'generated password is hashed and must be changed');
+        $again=request('staff_access.php',$managerSetup,$admin);
+        verifyHttp(str_contains($again['body'],'Existing profile and login were preserved.') && !str_contains($again['body'],$temp[1]),'repeated setup preserves password without disclosing it');
+        $managerAccountAfter=$pdo->query("SELECT a.staff_id,a.password_hash,a.session_key,a.enabled,a.must_change_password FROM gl_staff_accounts a JOIN hms_staff s ON s.id=a.staff_id WHERE s.staff_code='GL-SAMPLE-001'")->fetch();
+        verifyHttp($managerAccountAfter===$managerAccount,'repeat provisioning does not reset account or session');
         verifyHttp(request('greenleaf_staff_details.php',$seed,$admin)['location']==='admin_dashboard.php#staff-details','add ten sample staff');
         $sampleRows=$pdo->query("SELECT s.id,s.staff_code,p.monthly_salary,p.start_time,p.end_time FROM hms_staff s JOIN gl_staff_profiles p ON p.staff_id=s.id WHERE s.staff_code LIKE 'GL-SAMPLE-%' ORDER BY s.staff_code")->fetchAll();
         verifyHttp(count($sampleRows)===10 && glCents((string)$sampleRows[0]['monthly_salary'])===9500000,'sample profiles and monthly salary');
@@ -156,8 +170,7 @@ try {
         $staffPortalPath='staff_access.php?staff_id='.$sampleId;
         verifyHttp(request('staff_dashboard.php')['location']==='staff_login.php','staff dashboard requires separate session');
         verifyHttp(request($staffPortalPath,null,$sid)['status']===403,'customer cannot manage staff credentials');
-        $access=request($staffPortalPath,['csrf'=>$adminCsrf,'action'=>'enable'],$admin);
-        verifyHttp($access['status']===200 && preg_match('/readonly autocomplete="off" value="([a-f0-9]{24})"/',$access['body'],$temp)===1,'admin generates temporary staff password');
+        verifyHttp($sampleId===(int)$managerAccount['staff_id'],'full sample roster preserves manager identity');
         $staffLoginSid=bin2hex(random_bytes(24));$staffLoginCsrf=bin2hex(random_bytes(32));
         session_id($staffLoginSid);session_start();$_SESSION=['csrf'=>$staffLoginCsrf];session_write_close();
         $login=request('staff_login.php',['csrf'=>$staffLoginCsrf,'staff_code'=>$sampleRows[0]['staff_code'],'password'=>$temp[1]],$staffLoginSid);
@@ -290,6 +303,12 @@ try {
         }
         verifyHttp(request($staffPortalPath,['csrf'=>$adminCsrf,'action'=>'disable'],$admin)['status']===303,'administrator disables access');
         verifyHttp(request('staff_dashboard.php',null,$portalSid)['location']==='staff_login.php','disabled account revokes session immediately');
+        $managerDisabled=$pdo->query("SELECT enabled,session_key,password_hash FROM gl_staff_accounts WHERE staff_id=".$sampleId)->fetch();
+        $repeatedDisabled=request('staff_access.php',$managerSetup,$admin);
+        verifyHttp(str_contains($repeatedDisabled['body'],'Existing profile and login were preserved.') && str_contains($repeatedDisabled['body'],'Not enabled'),'demo manager setup does not re-enable disabled account');
+        $managerDisabledAfter=$pdo->query("SELECT enabled,session_key,password_hash FROM gl_staff_accounts WHERE staff_id=".$sampleId)->fetch();
+        verifyHttp($managerDisabled===$managerDisabledAfter && (int)$managerDisabledAfter['enabled']===0,'disabled account and changed password stay intact');
+
         @unlink(getenv('HOTEL_TEST_SESSION_DIR').'/sess_'.$portalSid);
     } finally {
         $sampleIds=$pdo->query("SELECT id FROM hms_staff WHERE staff_code LIKE 'GL-SAMPLE-%'")->fetchAll(PDO::FETCH_COLUMN);

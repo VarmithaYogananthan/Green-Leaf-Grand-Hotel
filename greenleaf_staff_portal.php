@@ -81,11 +81,17 @@ function glStaffAuthenticate(PDO $pdo,string $code,string $password): ?array {
         return ['id'=>(int)$s['id'],'key'=>(string)$a['session_key'],'must_change'=>(bool)$a['must_change_password']];
     }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
 }
-function glStaffAccessReset(PDO $pdo,int $id,int $adminId): string {
+// First-time provisioning must never reset an existing (even disabled) account.
+function glStaffAccessReset(PDO $pdo,int $id,int $adminId,bool $onlyIfMissing=false): ?string {
     $password=bin2hex(random_bytes(12));$key=bin2hex(random_bytes(16));$hash=password_hash($password,PASSWORD_DEFAULT);
     $pdo->beginTransaction();
     try {
         $staff=glStaffLock($pdo,$id);
+        if($onlyIfMissing){
+            $q=$pdo->prepare('SELECT staff_id FROM gl_staff_accounts WHERE staff_id=? FOR UPDATE');
+            $q->execute([$id]);
+            if($q->fetchColumn()!==false){$pdo->commit();return null;}
+        }
         if($staff['employment_status']!=='active')throw new DomainException('Only active staff can be enabled.');
         $q=$pdo->prepare('INSERT INTO gl_staff_accounts(staff_id,password_hash,enabled,must_change_password,session_key) VALUES(?,?,1,1,?)
             ON DUPLICATE KEY UPDATE password_hash=VALUES(password_hash),enabled=1,must_change_password=1,session_key=VALUES(session_key),failed_logins=0,locked_until=NULL');

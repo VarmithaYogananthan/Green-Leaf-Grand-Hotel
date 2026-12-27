@@ -117,3 +117,10 @@ For an existing WAMP installation, back up the database and copy the updated PHP
 - Customer: **Guest services** or the reservation details page. Checked-in guests can request cleaning, maintenance, room service or other assistance; eligible reservations can submit complaints. Requests are saved and show a progress history. One open request per booking and type; pending requests can be cancelled. Service submissions do not add charges.
 - Admin: **Staff leave approvals**, **Guest requests & complaints**. Search by names, codes, requests, rooms, booking references, statuses and dates. Prioritize, assign/reassign an active enabled employee, track, acknowledge complaints privately, resolve/reject with a response or reopen. Housekeeping, maintenance and food tasks require the corresponding staff department. Assignment excludes staff on approved leave today. Work status after checkout requires admin review. No guest contact details are exposed to staff.
 - Staff accounts must be enabled by admin before assignments. Staff use their own password-protected portal. No new email/OTP, automatic pay deductions or real payment transfers are introduced.
+
+
+### Quick demo manager setup
+
+In local demo mode, sign in as administrator and open **Staff details → Set up demo Manager login**. It creates only the fictional GL-SAMPLE-001 Hotel Manager profile if absent (Management, LKR 95,000 sample salary, 09:00–17:00), then creates a random temporary staff password if there is no account yet. Copy it privately and open Staff Login in a private browser window. The staff member must set a private password at the first login. Repeat setup never changes a profile, existing password, paid salary, shift, or disabled account. To re-enable/reset an existing account, use the explicit Manage staff login controls. New actual staff can use **Add staff & manage login** after entering their own details.
+
+The Hotel Manager is a normal staff user, not an administrator. Leave approvals, complaints, roster and payroll management remain restricted to the administrator.

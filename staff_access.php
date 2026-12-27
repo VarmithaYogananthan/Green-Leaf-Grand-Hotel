@@ -3,16 +3,28 @@ declare(strict_types=1);
 require __DIR__.'/config.php';
 $admin=requireAdmin();
 require_once __DIR__.'/greenleaf_staff_portal.php';
+require_once __DIR__.'/greenleaf_sample_staff.php';
 glStaffHeaders();
-$id=max(0,(int)($_GET['staff_id']??0));$staff=null;$account=null;$error='';$temporary=null;
+$id=max(0,(int)($_GET['staff_id']??0));$staff=null;$account=null;$error='';$temporary=null;$setupMessage='';
 try{
+    // One-click local demo manager setup. Only an authenticated administrator can invoke it.
+    if($_SERVER['REQUEST_METHOD']==='POST' && ($_POST['action']??'')==='setup_demo_manager'){
+        verifyCsrf();
+        glSeedSampleStaff($pdo,(int)$admin['id'],[0]);
+        $find=$pdo->prepare('SELECT id FROM hms_staff WHERE staff_code=?');
+        $find->execute(['GL-SAMPLE-001']);$id=(int)$find->fetchColumn();
+        if(!$id)throw new DomainException('Demo manager profile could not be created.');
+        $temporary=glStaffAccessReset($pdo,$id,(int)$admin['id'],true);
+        $setupMessage=$temporary!==null?'Demo manager profile and login are ready.':'Demo manager already has an account. Existing profile and login were preserved.';
+    }
     $q=$pdo->prepare('SELECT id,staff_code,full_name,job_title,employment_status FROM hms_staff WHERE id=?');
     $q->execute([$id]);$staff=$q->fetch();
     if(!$staff)throw new DomainException('Select a staff member from Staff details.');
     if($_SERVER['REQUEST_METHOD']==='POST'){
         verifyCsrf();
         $action=$_POST['action']??'';
-        if($action==='enable')$temporary=glStaffAccessReset($pdo,$id,(int)$admin['id']);
+        if($action==='setup_demo_manager'){/* Completed above; do not reset the account again. */}
+        elseif($action==='enable')$temporary=glStaffAccessReset($pdo,$id,(int)$admin['id']);
         elseif($action==='disable'){
             glStaffAccessDisable($pdo,$id,(int)$admin['id']);
             flash('Staff login disabled. Existing staff sessions are revoked.','success');
@@ -30,6 +42,7 @@ $glAdminPage='staff-details';require __DIR__.'/greenleaf_admin_shell.php';
 ?>
 <p><a href="greenleaf_staff_details.php">← Staff directory</a></p>
 <h1>Manage staff login</h1>
+<?php if($setupMessage!==''):?><p class="alert success" role="status"><?=h($setupMessage)?></p><?php endif;?>
 <?php if($error):?><p class="alert error" role="alert"><?=h($error)?></p><?php endif;?>
 <?php if($staff):?>
 <section class="panel">
