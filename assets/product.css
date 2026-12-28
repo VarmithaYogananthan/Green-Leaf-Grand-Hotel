@@ -1,0 +1,87 @@
+/* Commercial presentation layer: shared tokens and a distinct guest experience.
+   The existing room, checkout and PMS CSS remains intact. */
+:root{--maroon:#491317;--gold:#d4b77e;--cream:#f7f4ee;--ink:#24221f;--muted:#6a645e;--line:#e6ded2;--gl-shadow:0 12px 40px #2817140a}
+html{scroll-behavior:smooth}
+body{font-family:Inter,system-ui,'Segoe UI',sans-serif;background:var(--cream)}
+.gl-skip{position:absolute;left:1rem;top:.5rem;z-index:20;background:white;padding:.75rem;transform:translateY(-200%);border:2px solid var(--maroon)}
+.gl-skip:focus{transform:translateY(0)}
+:where(a,button,input,select,textarea,summary):focus-visible{outline:3px solid #b98736;outline-offset:3px}
+.top{min-height:76px;padding-block:13px;border-bottom:1px solid var(--line);gap:24px}
+.top .brand{gap:12px;line-height:1.15;color:var(--maroon);font-size:23px}
+.top .brand img{width:48px;height:48px}
+.top .brand small{display:block;font:600 10px/1.3 system-ui;text-transform:uppercase;letter-spacing:.15em;color:#746b61;margin-top:4px}
+.top nav{gap:18px;font-size:14px;font-weight:600}
+.top nav a:hover,.top nav a[aria-current=page]{color:var(--maroon);text-decoration:underline;text-underline-offset:6px}
+.top nav .gl-nav-signin{background:var(--maroon);color:white;padding:10px 17px;border-radius:8px;text-decoration:none}
+.top nav .gl-nav-signin:hover{color:white;text-decoration:none;background:#61232a}
+.gl-portal-label{color:#6b5a50;font-size:13px}
+.gl-private-footer{color:#70635a;border-top:1px solid var(--line);padding:20px;text-align:center;font-size:13px}
+.panel{box-shadow:var(--gl-shadow)}
+.gl-portal-guest .wrap{width:min(1180px,94%)}
+.gl-eyebrow{margin:0 0 7px;font-size:11px;color:#765831;font-weight:750;text-transform:uppercase;letter-spacing:.16em;line-height:1.45}
+.gl-home-hero{min-height:530px;border-radius:22px;background:linear-gradient(90deg,#20150fdd 0%,#281815ab 46%,#28181522 100%),url('../image/hotel1photo.webp') center/cover;position:relative;display:flex;align-items:center;overflow:hidden;color:white;padding:clamp(28px,6vw,80px);isolation:isolate}
+.gl-home-hero::after{content:'';position:absolute;inset:auto 0 0;height:22%;background:linear-gradient(transparent,#1c110b68);z-index:-1}
+.gl-hero-copy{max-width:630px;padding-bottom:60px}
+.gl-hero-copy .gl-eyebrow{color:#f6d49a}
+.gl-hero-copy h1{font:400 clamp(48px,7vw,86px)/.98 Georgia,'Times New Roman',serif;letter-spacing:-.045em;margin:18px 0 22px;color:#fff}
+.gl-hero-copy>p:not(.gl-eyebrow){max-width:510px;color:#f1e9de;font-size:clamp(15px,2vw,18px);line-height:1.65}
+.gl-hero-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:24px}
+.gl-gold-btn,.gl-outline-btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;border-radius:8px;padding:12px 19px;text-decoration:none;font-weight:750;font-size:14px}
+.gl-gold-btn{background:#e9cf99;color:#302213}.gl-gold-btn:hover{background:#f7e3bc}
+.gl-outline-btn{border:1px solid #fff9;color:white}.gl-outline-btn:hover{background:#ffffff25}
+.gl-hero-caption{position:absolute;bottom:82px;right:36px;display:flex;gap:9px;align-items:center;font-size:12px;letter-spacing:.055em;color:#f5e8da}
+.gl-hero-caption span{border:1px solid #e9d9bf9e;border-radius:50%;padding:5px 8px;font-variant-numeric:tabular-nums}
+.gl-availability-bar{position:relative;z-index:1;margin:-47px 36px 0;padding:23px 27px;display:grid;grid-template-columns:minmax(180px,.7fr) minmax(0,2fr);align-items:center;gap:24px;border:1px solid var(--line);border-radius:15px;background:white;box-shadow:0 18px 48px #35201b1c;scroll-margin-top:25px}
+.gl-availability-bar h2{font:400 26px Georgia,serif;margin:0;color:var(--maroon)}.gl-availability-bar p:not(.gl-eyebrow){font-size:13px;margin:4px 0 0;color:var(--muted)}
+.gl-availability-bar form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:12px;align-items:end}
+.gl-availability-bar label{font-size:12px;margin:0;color:var(--muted);min-width:0}
+.gl-availability-bar input{margin-top:5px;min-width:0;min-height:46px}.gl-availability-bar button{min-height:46px;font-weight:700;white-space:nowrap}
+.gl-home-section{padding:64px 0 12px}
+.gl-section-heading{display:flex;justify-content:space-between;align-items:end;gap:18px;margin-bottom:26px;flex-wrap:wrap}
+.gl-section-heading h2,.gl-stay-story h2{font:400 clamp(30px,4vw,48px)/1.1 Georgia,serif;color:var(--maroon);letter-spacing:-.035em;margin:0 0 9px}
+.gl-section-heading p:not(.gl-eyebrow){margin:0;color:var(--muted)}
+.gl-text-link{font-weight:700;color:var(--maroon);text-decoration:none;line-height:1.5}.gl-text-link:hover{text-decoration:underline;text-underline-offset:4px}
+.gl-home-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.gl-home-card{min-width:0;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:white;box-shadow:var(--gl-shadow)}
+.gl-home-card>img{width:100%;height:auto;aspect-ratio:16/10;object-fit:cover;display:block}
+.gl-home-card>div{padding:22px;flex:1;display:flex;flex-direction:column;min-width:0}
+.gl-home-card h3{font:400 24px Georgia,serif;margin:4px 0 9px;color:var(--maroon);overflow-wrap:anywhere}
+.gl-home-card p{margin:0 0 20px;color:var(--muted);font-size:14px;flex:1}
+.gl-home-card footer{background:none;border-top:1px solid var(--line);padding:15px 0 0;text-align:left;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.gl-home-card strong{font-size:14px;color:var(--maroon)}.gl-home-card strong small{font-weight:400;color:var(--muted)}
+.gl-stay-story{display:grid;grid-template-columns:1.15fr 1fr;align-items:stretch;gap:0;border-radius:20px;overflow:hidden;background:#efe5d8;margin-top:48px}
+.gl-stay-story>img{width:100%;height:100%;min-height:320px;object-fit:cover}
+.gl-stay-story>div{padding:clamp(26px,5vw,66px);align-self:center}
+.gl-stay-story p:not(.gl-eyebrow){color:#635648;max-width:42ch}
+.gl-journey-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+.gl-journey-grid article{padding:21px;border-top:2px solid #cbb691;background:#fff;border-radius:0 0 12px 12px;box-shadow:var(--gl-shadow)}
+.gl-journey-grid span{font:400 34px Georgia;color:#9a7642}
+.gl-journey-grid h3{font-size:18px;margin:12px 0 7px}.gl-journey-grid p{font-size:14px;color:var(--muted);margin:0}
+.gl-home-cta{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-top:25px}
+.gl-contact-photo{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;display:block}
+.gl-guest-heading{display:flex;justify-content:space-between;align-items:start;gap:14px;flex-wrap:wrap;margin:18px 0 28px}
+.gl-guest-heading h1{font:400 44px/1.1 Georgia,serif;letter-spacing:-.03em;color:var(--maroon);margin:0}
+.gl-guest-heading p:not(.gl-eyebrow){margin:5px 0 0;color:var(--muted)}
+.gl-booking-tabs{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-bottom:22px}
+.gl-booking-tabs a{padding:12px 14px;text-decoration:none;font-weight:650;color:var(--muted);border-bottom:3px solid transparent}
+.gl-booking-tabs a[aria-current=page]{color:var(--maroon);border-color:var(--maroon)}
+.gl-booking-tabs span{background:#e9e0d5;padding:2px 7px;border-radius:20px;font-size:12px}
+.gl-booking-empty{text-align:center;padding:42px 18px}
+.gl-reservation-list{display:grid;gap:14px}
+.gl-reservation-card{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) auto;align-items:center;gap:20px;padding:22px;background:white;border:1px solid var(--line);border-radius:14px;box-shadow:var(--gl-shadow)}
+.gl-reservation-main h2{font:400 23px Georgia;color:var(--maroon);margin:5px 0 9px;overflow-wrap:anywhere}
+.gl-reservation-main h2 span{display:block;font:500 13px system-ui;color:var(--muted);margin-top:5px}
+.gl-reservation-card dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0}
+.gl-reservation-card dt{font-size:12px;color:var(--muted)}.gl-reservation-card dd{margin:4px 0;font-weight:650;font-size:14px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.gl-booking-status{display:inline-block;padding:5px 10px;border-radius:22px;font-size:12px;font-weight:700;color:#6a512e;background:#f3e8ce}
+.gl-status-confirmed,.gl-status-completed{color:#255a39;background:#e3f0e6}
+.gl-status-checked_in,.gl-status-checkout_pending{color:#264d71;background:#e0edf9}
+.gl-status-cancelled,.gl-status-expired{color:#8c322b;background:#fbe9e5}
+.gl-portal-staff .staff-nav{background:#491317;border-color:#491317}
+.gl-portal-staff .staff-nav strong{color:white}.gl-portal-staff .staff-nav a{color:#fff3e8}
+.gl-portal-staff .staff-nav a[aria-current=page],.gl-portal-staff .staff-nav a:hover{background:#ffffff23;color:white}
+.gl-portal-staff .staff-metric{box-shadow:var(--gl-shadow)}
+@media(max-width:910px){.gl-availability-bar{grid-template-columns:1fr;margin-inline:20px;gap:12px}.gl-reservation-card{grid-template-columns:1fr 1fr}.gl-reservation-action{grid-column:1/-1}}
+@media(max-width:700px){.top{align-items:flex-start;gap:10px;padding:12px 15px}.top nav{width:100%;gap:12px;flex-wrap:wrap}.top .brand{font-size:21px}.top .brand img{width:38px;height:38px}.gl-home-hero{min-height:430px;border-radius:15px;padding:28px;background-position:60% center}.gl-hero-copy{padding-bottom:42px}.gl-hero-caption{display:none}.gl-availability-bar{margin:-26px 10px 0;padding:16px}.gl-availability-bar form{grid-template-columns:1fr 1fr}.gl-availability-bar form button{grid-column:1/-1}.gl-home-cards,.gl-stay-story{grid-template-columns:1fr}.gl-home-section{padding-top:42px}.gl-stay-story{margin-top:30px}.gl-stay-story>img{height:240px;min-height:0}.gl-stay-story>div{padding:24px}.gl-journey-grid{grid-template-columns:1fr 1fr;gap:12px}.gl-journey-grid article{padding:14px}.gl-reservation-card{grid-template-columns:1fr;padding:16px;gap:12px}.gl-reservation-action{grid-column:auto}.gl-guest-heading h1{font-size:36px}}
+@media(max-width:360px){.gl-availability-bar form{grid-template-columns:1fr}.gl-journey-grid{grid-template-columns:1fr}.gl-reservation-card dl{grid-template-columns:1fr 1fr}.gl-hero-copy h1{font-size:42px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}

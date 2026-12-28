@@ -46,3 +46,5 @@ $grid=glDeskGrid([
 check(count($grid[1]['2027-02-27'])===1 && count($grid[1]['2027-02-28'])===1 && empty($grid[1]['2027-03-02']),'checkout night excluded; consecutive stays visible');
 check(glDeskAvailability([['id'=>1,'is_active'=>1],['id'=>2,'is_active'=>1],['id'=>3,'is_active'=>0]],$grid,$days[0])===['active'=>2,'booked'=>1,'available'=>1,'disabled'=>1],'inactive rooms excluded from active inventory');
 echo "Front desk calendar domain tests passed\n";
+
+require __DIR__.'/property_profile_test.php';

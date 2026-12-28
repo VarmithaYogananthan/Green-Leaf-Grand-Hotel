@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/property-profile.php';
 function cfg(string $key, mixed $default=''): mixed { global $cfg; return $cfg[$key] ?? $default; }
 function baseUrl(string $path=''): string { return rtrim((string)cfg('base_url'), '/').'/'.ltrim($path,'/'); }
 function redirect(string $path): never { header('Location: '.$path, true, 303); exit; }
@@ -78,31 +79,48 @@ function flash(string $text, string $kind='info'): void { $_SESSION['flash']=['t
 function showFlash(): void { if (!empty($_SESSION['flash'])) { $f=$_SESSION['flash']; unset($_SESSION['flash']); echo '<div class="alert '.h($f['kind']).'">'.h($f['text']).'</div>'; } }
 function uiHeader(string $title, bool $adminAuth=false): void {
     $user = guest();
-    $name = h((string)cfg('hotel_name', 'Green Leaf Grand'));
-    if ($adminAuth || (defined('GL_ADMIN_SESSION')&&GL_ADMIN_SESSION)) {
-        echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>'.h($title).' | '.$name.'</title><link rel="stylesheet" href="assets/hotel.css?v=3"></head><body><header class="top"><a class="brand" href="'.($user?'admin_dashboard.php':'admin_login.php').'"><img src="image/GreenLeafGrandlogo.png" alt="">'.$name.'</a><nav aria-label="Administrator navigation">'.($user?'<a href="admin_dashboard.php">Admin dashboard</a><form method="post" action="admin_logout.php">'.csrfInput().'<button class="link" type="submit">Logout</button></form>':'<span>Administration</span>').'</nav></header><main class="wrap">';
-        showFlash();
-        return;
-    }
-    echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.h($title).' | '.$name.'</title><link rel="stylesheet" href="assets/hotel.css?v=3"></head><body><header class="top"><a class="brand" href="index.php"><img src="image/GreenLeafGrandlogo.png" alt="">'.$name.'</a><nav aria-label="Main navigation"><a href="rooms.php">Rooms</a><a href="activities.php">Extra Activities</a><a href="contact.php">Contact Us</a>';
-    if (!$user) {
-        echo '<a href="login.php">Login</a>';
+    $property=glProperty();
+    $name=h($property['name']);
+    $isAdmin=$adminAuth || (defined('GL_ADMIN_SESSION')&&GL_ADMIN_SESSION);
+    $GLOBALS['gl_ui_portal']=$isAdmin?'admin':'guest';
+    $page=basename((string)($_SERVER['SCRIPT_NAME']??''));
+    $nav=static function(string $href,string $label,string $match='')use($page):string{
+        return '<a href="'.h($href).'"'.($page===($match?:$href)?' aria-current="page"':'').'>'.h($label).'</a>';
+    };
+    if ($isAdmin || $user) header('Cache-Control: no-store, private');
+    echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+        .($isAdmin?'<meta name="robots" content="noindex,nofollow">':'')
+        .'<meta name="theme-color" content="#440101"><title>'.h($title).' | '.$name.'</title><link rel="stylesheet" href="assets/hotel.css?v=4"><link rel="stylesheet" href="assets/product.css?v=1"></head><body class="gl-portal-'.($isAdmin?'admin':'guest').'">'
+        .'<a class="gl-skip" href="#main-content">Skip to content</a><header class="top"><a class="brand" href="'.($isAdmin?($user?'admin_dashboard.php':'admin_login.php'):'index.php').'"><img src="image/GreenLeafGrandlogo.png" alt=""><span>'.$name.'<small>'.($isAdmin?'Administration':'Hotel &amp; stays').'</small></span></a>';
+    if ($isAdmin) {
+        echo '<nav aria-label="Administrator navigation">'.($user?$nav('admin_dashboard.php','Admin dashboard').'<form method="post" action="admin_logout.php">'.csrfInput().'<button class="link" type="submit">Logout</button></form>':'<span class="gl-portal-label">Secure administration</span>').'</nav>';
     } else {
-        echo '<a href="mybooking.php">My Bookings</a><a href="guest_requests.php">Guest services</a>';
-        echo '<form method="post" action="logout.php">'.csrfInput().'<button class="link" type="submit">Logout</button></form>';
+        echo '<nav aria-label="Main navigation">'.$nav('index.php','Home').$nav('rooms.php','Rooms').$nav('activities.php','Extra activities').$nav('contact.php','Contact');
+        if (!$user) echo '<a class="gl-nav-signin" href="login.php"'.($page==='login.php'?' aria-current="page"':'').'>Sign in</a>';
+        else echo $nav('mybooking.php','My bookings').$nav('guest_requests.php','Guest services').'<form method="post" action="logout.php">'.csrfInput().'<button class="link" type="submit">Logout</button></form>';
+        echo '</nav>';
     }
-    echo '</nav></header><main class="wrap">';
+    echo '</header><main id="main-content" class="wrap">';
     showFlash();
 }
 function uiFooter(): void {
-    if(defined('GL_ADMIN_SESSION')&&GL_ADMIN_SESSION){echo '</main><footer class="hotel-footer"><p class="hotel-copyright">Green Leaf Grand · Administration</p></footer></body></html>';return;}
-    echo '</main><footer class="hotel-footer"><div class="hotel-footer-content">'
-       .'<div class="hotel-footer-grid">'
-       .'<div class="hotel-footer-col"><h3>Green Leaf Grand</h3><p>No. 25, Hospital Road,<br>Jaffna 40000, Sri Lanka</p><p>Open 24/7</p></div>'
-       .'<div class="hotel-footer-col"><h4>Call us</h4><p>Mobile: <a href="tel:+94771234567">+94 77 123 4567</a></p><p>Landline: <a href="tel:+94212345678">021 234 5678</a></p></div>'
-       .'<div class="hotel-footer-col"><h4>Email</h4><p><a href="mailto:greenleafgrand@gmail.com">greenleafgrand@gmail.com</a></p><p>Jaffna, Sri Lanka</p></div>'
-       .'</div><p class="hotel-copyright">&copy; '.date('Y').' Green Leaf Grand. All rights reserved.</p>'
-       .'</div></footer></body></html>';
+    $property=glProperty(); $name=h($property['name']);
+    $portal=$GLOBALS['gl_ui_portal']??'guest';
+    if($portal!=='guest'||(defined('GL_ADMIN_SESSION')&&GL_ADMIN_SESSION)){
+        echo '</main><footer class="gl-private-footer">'.$name.' · '.($portal==='staff'?'Staff workspace':'Administration').'</footer></body></html>';return;
+    }
+    echo '</main><footer class="hotel-footer"><div class="hotel-footer-content"><div class="hotel-footer-grid">'
+       .'<div class="hotel-footer-col"><h3>'.$name.'</h3><p>Thoughtfully planned stays, rooms and guest services.</p>'
+       .($property['location']?'<p>'.h($property['location']).'</p>':'').'</div>'
+       .'<div class="hotel-footer-col"><h4>Explore</h4><p><a href="rooms.php">Find a room</a></p><p><a href="activities.php">Extra activities</a></p><p><a href="contact.php">Reception &amp; contact</a></p></div>'
+       .'<div class="hotel-footer-col"><h4>Reception</h4>'
+       .($property['address']?'<p>'.h($property['address']).'</p>':'')
+       .($property['phone']?'<p><a href="'.h(glPhoneHref($property['phone'])).'">'.h($property['phone']).'</a></p>':'')
+       .($property['landline']?'<p><a href="'.h(glPhoneHref($property['landline'])).'">'.h($property['landline']).'</a></p>':'')
+       .($property['email']?'<p><a href="mailto:'.h($property['email']).'">'.h($property['email']).'</a></p>':'')
+       .($property['hours']?'<p>'.h($property['hours']).'</p>':'')
+       .(!$property['phone']&&!$property['landline']&&!$property['email']?'<p class="hotel-footer-note">Contact details are not configured. No sample numbers are published.</p>':'')
+       .'</div></div><p class="hotel-copyright">&copy; '.date('Y').' '.$name.'. All rights reserved.</p></div></footer></body></html>';
 }
 function errorPage(string $title, string $message, int $status=400): never {http_response_code($status); uiHeader($title); echo '<section class="panel"><h1>'.h($title).'</h1><p>'.h($message).'</p><a class="btn" href="'.(defined('GL_ADMIN_SESSION')&&GL_ADMIN_SESSION?'admin_dashboard.php':'rooms.php').'">'.(defined('GL_ADMIN_SESSION')&&GL_ADMIN_SESSION?'Back to dashboard':'Back to rooms').'</a></section>';uiFooter();exit;}
 function input(string $key,int $max=255): string { return substr(trim((string)($_POST[$key]??'')),0,$max); }
