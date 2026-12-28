@@ -24,12 +24,17 @@ $glNav = [
     'gl-notifications' => ['Notifications', $glDashLink.'#gl-notifications'],
     'search' => ['Search all records', 'greenleaf_admin_search.php'],
 ];
-if($glIsManager)$glNav=array_intersect_key($glNav,array_flip(['gl-dashboard','gl-rooms','gl-bookings','gl-reception','leave-requests','guest-requests','shifts']));
+if($glIsManager){
+    $glNav=array_intersect_key($glNav,array_flip(['gl-dashboard','gl-rooms','gl-bookings','gl-reception','leave-requests','guest-requests','shifts']));
+    $glNav['leave-requests'][1]='manager_operations.php?view=leave';
+    $glNav['guest-requests'][1]='manager_operations.php?view=requests';
+    $glNav['shifts'][1]='manager_shifts.php';
+}
 ?>
 <link rel="stylesheet" href="greenleaf_admin_pro.css?v=2">
 <div class="gl-admin-layout">
 <button type="button" id="gl-nav-toggle" class="gl-nav-toggle" aria-expanded="false" aria-controls="gl-admin-nav">☰ <?=$glIsManager?'Manager':'Admin'?> menu</button>
-<aside class="gl-admin-nav" id="gl-admin-nav" aria-label="Admin navigation">
+<aside class="gl-admin-nav" id="gl-admin-nav" aria-label="<?=$glIsManager?'Manager':'Admin'?> navigation">
     <div class="gl-nav-title">Green Leaf Grand<small><?=$glIsManager?'Hotel operations':'Administration'?></small></div>
     <nav>
         <?php foreach ($glNav as $glKey => [$glLabel, $glHref]): $glActive=$glKey===($glIsDashboard?'gl-dashboard':$glAdminPage); ?>

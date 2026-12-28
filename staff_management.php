@@ -1,5 +1,7 @@
 <?php
-require __DIR__.'/config.php';require_once __DIR__.'/greenleaf_manager.php';$admin=requireHotelOperator();$manager=$admin['role']==='manager';$error='';
+if(!defined('GL_MANAGER_ROUTE'))define('GL_ADMIN_SESSION',true);
+
+require __DIR__.'/config.php';require_once __DIR__.'/greenleaf_manager.php';$admin=requireHotelOperator();$manager=$admin['role']==='manager';$error='';$shiftsPage=$manager?'manager_shifts.php':'staff_management.php';
 require_once __DIR__.'/greenleaf_hr.php';
 $departments=glStaffDepartments();
 try {
@@ -11,13 +13,13 @@ try {
    if(glIsSampleStaff($code))throw new DomainException('Sample staff IDs are reserved for the local sample roster.');
    if(!preg_match('/^[A-Za-z0-9-]{2,20}$/D',$code)||strlen($name)<2||strlen($job)<2||($email!==''&&!filter_var($email,FILTER_VALIDATE_EMAIL))) throw new DomainException('Check staff code, name, job and email.');
    $pdo->prepare('INSERT INTO hms_staff(staff_code,full_name,phone,email,job_title) VALUES(?,?,?,?,?)')->execute([$code,$name,$phone,$email?:null,$job]);
-   audit((int)$admin['id'],null,'staff_added',$code);flash('Staff added.','success');redirect('staff_management.php');
+   audit((int)$admin['id'],null,'staff_added',$code);flash('Staff added.','success');redirect($shiftsPage);
   }
   if($action==='assign'){
    $id=(int)($_POST['staff_id']??0);$dep=input('service_name',30);
    if(!in_array($dep,$departments,true)) throw new DomainException('Invalid department.');
    $pdo->prepare('INSERT IGNORE INTO hms_staff_services(staff_id,service_name) VALUES(?,?)')->execute([$id,$dep]);
-   audit((int)$admin['id'],null,'staff_assigned',(string)$id.' '.$dep);flash('Assignment saved.','success');redirect('staff_management.php');
+   audit((int)$admin['id'],null,'staff_assigned',(string)$id.' '.$dep);flash('Assignment saved.','success');redirect($shiftsPage);
   }
   if($action==='shift'){
    $id=(int)($_POST['staff_id']??0);$dep=input('service_name',30);$start=input('starts_at',16);$end=input('ends_at',16);$desc=input('work_description',255);
@@ -25,7 +27,7 @@ try {
    $q=$pdo->prepare("SELECT COUNT(*) FROM hms_staff_shifts WHERE staff_id=? AND shift_status IN ('scheduled','on_duty') AND starts_at<? AND ends_at>?");$q->execute([$id,str_replace('T',' ',$end),str_replace('T',' ',$start)]);
    if((int)$q->fetchColumn()>0)throw new DomainException('This staff member already has an overlapping shift.');
    $pdo->prepare('INSERT INTO hms_staff_shifts(staff_id,service_name,starts_at,ends_at,work_description) VALUES(?,?,?,?,?)')->execute([$id,$dep,str_replace('T',' ',$start),str_replace('T',' ',$end),$desc]);
-   audit((int)$admin['id'],null,'staff_shift',(string)$id.' '.$dep);flash('Shift scheduled.','success');redirect('staff_management.php');
+   audit((int)$admin['id'],null,'staff_shift',(string)$id.' '.$dep);flash('Shift scheduled.','success');redirect($shiftsPage);
   }
   throw new DomainException('Unknown action.');
  }

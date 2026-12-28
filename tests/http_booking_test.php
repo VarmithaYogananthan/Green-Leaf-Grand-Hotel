@@ -5,12 +5,13 @@ if (PHP_SAPI!=='cli' || getenv('HOTEL_CI_TEST')!=='1' || !getenv('HOTEL_TEST_SES
 require dirname(__DIR__).'/config.php';
 if (cfg('base_url')!=='http://127.0.0.1:8080' || cfg('mail_host')!=='127.0.0.1' || (int)cfg('mail_port')!==1025 || smsReady()) throw new RuntimeException('Unsafe HTTP test configuration');
 function verifyHttp(bool $condition,string $message):void {if(!$condition)throw new RuntimeException($message);}
-function request(string $path,?array $data=null,?string $sid=null):array {
+function request(string $path,?array $data=null,?string $sid=null,?string $cookies=null):array {
     $ch=curl_init('http://127.0.0.1:8080/'.$path);
     $headers=[];
     curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_TIMEOUT=>25,
         CURLOPT_HEADERFUNCTION=>function($ch,$line) use(&$headers) {if (str_contains($line,':')){[$key,$value]=explode(':',$line,2);$headers[strtolower(trim($key))]=trim($value);}return strlen($line);}]);
-    if ($sid!==null) curl_setopt($ch,CURLOPT_COOKIE,'greenleaf_hms='.$sid);
+    if ($cookies!==null)curl_setopt($ch,CURLOPT_COOKIE,$cookies);
+    elseif ($sid!==null) curl_setopt($ch,CURLOPT_COOKIE,($GLOBALS['testSessionCookies'][$sid]??'greenleaf_hms').'='.$sid);
     if ($data!==null) curl_setopt_array($ch,[CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>http_build_query($data)]);
     $body=curl_exec($ch);$status=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);curl_close($ch);
     if ($body===false) throw new RuntimeException('HTTP request failed: '.$path);
@@ -18,9 +19,9 @@ function request(string $path,?array $data=null,?string $sid=null):array {
 }
 function sessionFor(int $id,string $role):array {
     $token=bin2hex(random_bytes(32));$sid=bin2hex(random_bytes(24));
-    session_save_path(getenv('HOTEL_TEST_SESSION_DIR'));session_name('greenleaf_hms');session_id($sid);session_start();
-    $_SESSION=['user_id'=>$id,'role'=>$role,'auth_jwt'=>hotelJwtIssue($id,$role),'csrf'=>$token];
-    session_write_close();return [$sid,$token];
+    session_save_path(getenv('HOTEL_TEST_SESSION_DIR'));$name=$role==='admin'?'greenleaf_admin':'greenleaf_hms';session_name($name);session_id($sid);session_start();
+    $_SESSION=['gl_portal_scope'=>$role==='admin'?'admin':'public','user_id'=>$id,'role'=>$role,'auth_jwt'=>hotelJwtIssue($id,$role),'csrf'=>$token];
+    session_write_close();session_name('greenleaf_hms');$GLOBALS['testSessionCookies'][$sid]=$name;return [$sid,$token];
 }
 function rotatedStaffSession(array $r): string {
     verifyHttp(preg_match('/greenleaf_hms=([^;]+)/',$r['cookie'],$m)===1,'staff session cookie rotated');
@@ -42,7 +43,7 @@ verifyHttp(str_contains(request('login.php')['body'],'Staff / Manager'),'custome
 verifyHttp(str_contains(request('login.php?portal=staff')['body'],'name="staff_code"'),'shared staff form');
 $staffPage = request('admin_login.php');
 verifyHttp($staffPage['status'] === 200 && str_contains($staffPage['body'], 'action="admin_login.php"') && !str_contains($staffPage['body'], 'Guest Login') && !str_contains($staffPage['body'], 'signup.php'), 'Separate administrator form');
-verifyHttp(request('login.php?portal=admin')['location'] === 'admin_login.php', 'Legacy administrator redirect');
+verifyHttp(request('login.php?portal=admin')['status']===200 && !str_contains(request('login.php?portal=admin')['body'],'Administrator Login'),'public login cannot switch to admin portal');
 verifyHttp(request('admin_dashboard.php')['location'] === 'admin_login.php', 'Administrator sign-in required');
 $legacy=activityRow(['ID'=>7,'Code'=>'SPA','Name'=>'','Price'=>'750.00','billing_unit'=>'per_booking']);
 verifyHttp($legacy['id']===7 && $legacy['name']==='Spa' && $legacy['price']==='750.00' && $legacy['code']==='spa','legacy activity columns and label');
@@ -55,10 +56,33 @@ try {
         $uid=(int)$pdo->lastInsertId();$users[]=$uid;$sessions[]=sessionFor($uid,$role);
     }
     [[$sid,$csrf],[$other,$otherCsrf],[$admin,$adminCsrf]]=$sessions;
+    // A real administrator login uses a distinct cookie and a distinct OTP form.
+    $customerOnly='greenleaf_hms='.$sid;
+    $adminLoginPage=request('admin_login.php',null,null,$customerOnly);
+    verifyHttp($adminLoginPage['status']===200 && !str_contains($adminLoginPage['body'],'Staff / Manager') && !str_contains($adminLoginPage['body'],'signup.php') && !str_contains($adminLoginPage['body'],'href="rooms.php"'),'admin login independent from signed-in customer');
+    $adminEmail=$pdo->query("SELECT email FROM hms_users WHERE id=".(int)$users[2])->fetchColumn();
+    $adminPass='Ci-'.bin2hex(random_bytes(12));
+    $pdo->prepare('UPDATE hms_users SET password_hash=? WHERE id=?')->execute([password_hash($adminPass,PASSWORD_DEFAULT),$users[2]]);
+    verifyHttp(preg_match('/greenleaf_admin=([^;]+)/',$adminLoginPage['cookie'],$adminAnonMatch)===1,'admin login receives separate cookie');
+    $adminAnon=$adminAnonMatch[1];$GLOBALS['testSessionCookies'][$adminAnon]='greenleaf_admin';
+    $adminLoginResponse=request('admin_login.php',['csrf'=>pageCsrf($adminLoginPage),'email'=>$adminEmail,'password'=>$adminPass],$adminAnon);
+    verifyHttp($adminLoginResponse['location']==='admin_verify_otp.php','admin login opens separate OTP route');
+    verifyHttp(preg_match('/greenleaf_admin=([^;]+)/',$adminLoginResponse['cookie'],$adminOtpMatch)===1,'admin OTP rotates admin cookie');
+    $adminOtpSid=$adminOtpMatch[1];$GLOBALS['testSessionCookies'][$adminOtpSid]='greenleaf_admin';
+    $otpForm=request('admin_verify_otp.php',null,$adminOtpSid);
+    verifyHttp($otpForm['status']===200 && str_contains($otpForm['body'],'action="admin_verify_otp.php"') && !str_contains($otpForm['body'],'href="login.php"'),'admin OTP form stays in administrator portal');
+    verifyHttp(request('verify_otp.php',null,$adminOtpSid)['location']==='login.php','admin OTP cookie cannot open public OTP form');
+    // Fixed test-only code in disposable test database, after actual SMTP send.
+    $pdo->prepare('UPDATE hms_otps SET code_hash=? WHERE user_id=? AND used_at IS NULL')->execute([password_hash('123456',PASSWORD_DEFAULT),$users[2]]);
+    $otpVerified=request('admin_verify_otp.php',['csrf'=>pageCsrf($otpForm),'code'=>'123456','action'=>'verify'],$adminOtpSid);
+    verifyHttp($otpVerified['location']==='admin_dashboard.php','admin OTP sign-in lands on admin dashboard');
+    verifyHttp(preg_match('/greenleaf_admin=([^;]+)/',$otpVerified['cookie'],$loggedAdminMatch)===1,'verified admin session rotates');
+    $verifiedAdmin=$loggedAdminMatch[1];$GLOBALS['testSessionCookies'][$verifiedAdmin]='greenleaf_admin';
+    verifyHttp(request('admin_dashboard.php',null,$verifiedAdmin)['status']===200 && request('login.php',null,$verifiedAdmin)['status']===200,'verified admin login cannot redirect public login');
     // Admin Pro: exercise the actual browser-facing controllers and DB ledger.
     require_once dirname(__DIR__).'/greenleaf_hr.php';
     foreach (['greenleaf_staff_details.php','greenleaf_payroll.php','greenleaf_admin_search.php?q=staff'] as $path) {
-        verifyHttp(request($path,null,$sid)['status']===403,'staff/payroll/search restricted to admin: '.$path);
+        verifyHttp(request($path,null,$sid)['location']==='admin_login.php','staff/payroll/search restricted to admin: '.$path);
     }
     $dashboard=request('admin_dashboard.php',null,$admin);
     verifyHttp($dashboard['status']===200 && str_contains($dashboard['body'],'gl-admin-nav') && str_contains($dashboard['body'],'gl-bookings') && str_contains($dashboard['body'],'gl-payroll') && !str_contains($dashboard['body'],'Payroll tables are unavailable'),'Admin Pro sidebar and salary dashboard');
@@ -73,7 +97,7 @@ try {
     $staffCode='CI-'.bin2hex(random_bytes(5));$staffId=0;$month=glMonth();$payrollPath='';
     try {
         $form=['csrf'=>$adminCsrf,'staff_code'=>$staffCode,'full_name'=>'CI Staff Member','job_title'=>'Receptionist','phone'=>'','email'=>'','department'=>'reception','monthly_salary'=>'50000.00','start_time'=>'08:00','end_time'=>'17:00','after_save'=>'login'];
-        verifyHttp(request('greenleaf_staff_details.php',$form,$sid)['status']===403,'customer cannot add staff');
+        verifyHttp(request('greenleaf_staff_details.php',$form,$sid)['location']==='admin_login.php','customer cannot add staff');
         $response=request('greenleaf_staff_details.php',$form,$admin);
         $find=$pdo->prepare('SELECT id FROM hms_staff WHERE staff_code=?');$find->execute([$staffCode]);$staffId=(int)$find->fetchColumn();
         verifyHttp($response['status']===303 && $staffId>0 && $response['location']==='staff_access.php?staff_id='.$staffId,'staff added and manage login opened');
@@ -132,11 +156,11 @@ try {
     verifyHttp((int)$pdo->query("SELECT COUNT(*) FROM hms_staff WHERE staff_code LIKE 'GL-SAMPLE-%'")->fetchColumn()===0,'clean sample roster fixture');
     $seed=['csrf'=>$adminCsrf,'action'=>'seed_samples'];
     try {
-        verifyHttp(request('greenleaf_staff_details.php',array_replace($seed,['csrf'=>$csrf]),$sid)['status']===403,'customer cannot seed staff');
+        verifyHttp(request('greenleaf_staff_details.php',array_replace($seed,['csrf'=>$csrf]),$sid)['location']==='admin_login.php','customer cannot seed staff');
         $actualBefore=glRevenue($pdo,$month);
         $managerSetup=['csrf'=>$adminCsrf,'action'=>'setup_demo_manager'];
         verifyHttp(str_contains($dashboard['body'],'Set up demo Manager login'),'dashboard exposes demo manager setup');
-        verifyHttp(request('staff_access.php',array_replace($managerSetup,['csrf'=>$csrf]),$sid)['status']===403,'customer cannot provision manager');
+        verifyHttp(request('staff_access.php',array_replace($managerSetup,['csrf'=>$csrf]),$sid)['location']==='admin_login.php','customer cannot provision manager');
         verifyHttp(request('staff_access.php',array_replace($managerSetup,['csrf'=>'invalid']),$admin)['status']===403,'manager provisioning requires CSRF');
         verifyHttp((int)$pdo->query("SELECT COUNT(*) FROM hms_staff WHERE staff_code LIKE 'GL-SAMPLE-%'")->fetchColumn()===0,'unauthorized setup does not create records');
         $managerSetupResponse=request('staff_access.php',$managerSetup,$admin);
@@ -171,7 +195,7 @@ try {
         // and verify clock events appear in the administrator's attendance ledger.
         $staffPortalPath='staff_access.php?staff_id='.$sampleId;
         verifyHttp(request('staff_dashboard.php')['location']==='staff_login.php','staff dashboard requires separate session');
-        verifyHttp(request($staffPortalPath,null,$sid)['status']===403,'customer cannot manage staff credentials');
+        verifyHttp(request($staffPortalPath,null,$sid)['location']==='admin_login.php','customer cannot manage staff credentials');
         verifyHttp($sampleId===(int)$managerAccount['staff_id'],'full sample roster preserves manager identity');
         $staffLoginSid=bin2hex(random_bytes(24));$staffLoginCsrf=bin2hex(random_bytes(32));
         session_id($staffLoginSid);session_start();$_SESSION=['csrf'=>$staffLoginCsrf];session_write_close();
@@ -189,21 +213,21 @@ try {
         verifyHttp($profilePage['status']===200 && str_contains($profilePage['body'],$sampleRows[0]['staff_code']) && !str_contains($profilePage['body'],$sampleRows[1]['staff_code']),'profile ignores forged staff ID');
         $salaryPage=request('staff_dashboard.php?view=salary&staff_id='.$otherStaffId.'&month='.$month,null,$portalSid);
         verifyHttp(str_contains($salaryPage['body'],'75,000.00') && !str_contains($salaryPage['body'],'45,000.00') && !str_contains($salaryPage['body'],'Actual salary ·'),'own demo salary only');
-        verifyHttp(request('admin_dashboard.php',null,$portalSid)['location']==='manager_dashboard.php','manager opens restricted dashboard');
+        verifyHttp(request('admin_dashboard.php',null,$portalSid)['location']==='admin_login.php','manager session cannot access admin dashboard');
         verifyHttp(request('mybooking.php',null,$portalSid)['location']==='login.php','staff cannot access customer bookings');
         verifyHttp(request($staffPortalPath,null,$portalSid)['location']==='admin_login.php','manager cannot reset logins');
         $managerPage=request('manager_dashboard.php',null,$portalSid);
         verifyHttp($managerPage['status']===200 && str_contains($managerPage['body'],'Room bookings') && str_contains($managerPage['body'],'Staff leave approvals') && !str_contains($managerPage['body'],'data-gl-nav="gl-payroll"') && !str_contains($managerPage['body'],'data-gl-nav="payment-records"'),'manager sidebar is scoped');
         foreach(['greenleaf_payroll.php','greenleaf_staff_details.php','greenleaf_admin_search.php?q=salary'] as $privatePath)verifyHttp(request($privatePath,null,$portalSid)['location']==='admin_login.php','financial and login pages are admin only');
         $managerCsrf=pageCsrf($managerPage);
-        foreach(['cash','refund_record','rate_update','activity_prices','service_update'] as $blockedAction)verifyHttp(request('admin_action.php',['csrf'=>$managerCsrf,'action'=>$blockedAction],$portalSid)['status']===403,'manager forbidden financial action '.$blockedAction);
-        verifyHttp(request('staff_management.php',['csrf'=>$managerCsrf,'action'=>'add_staff'],$portalSid)['status']===403,'manager cannot add staff profiles');
-        verifyHttp(request('staff_management.php',null,$portalSid)['status']===200,'manager can manage shifts');
+        foreach(['cash','refund_record','rate_update','activity_prices','service_update'] as $blockedAction)verifyHttp(request('manager_action.php',['csrf'=>$managerCsrf,'action'=>$blockedAction],$portalSid)['status']===403,'manager forbidden financial action '.$blockedAction);
+        verifyHttp(request('manager_shifts.php',['csrf'=>$managerCsrf,'action'=>'add_staff'],$portalSid)['status']===403,'manager cannot add staff profiles');
+        verifyHttp(request('manager_shifts.php',null,$portalSid)['status']===200,'manager can manage shifts');
         $toggleRoom=$pdo->query("SELECT id,is_active FROM hms_rooms ORDER BY id LIMIT 1")->fetch();
         $toggle=['csrf'=>$managerCsrf,'action'=>'room_toggle','room_id'=>$toggleRoom['id']];
-        verifyHttp(request('admin_action.php',$toggle,$portalSid)['location']==='manager_dashboard.php#gl-rooms','manager room action routes to manager dashboard');
+        verifyHttp(request('manager_action.php',$toggle,$portalSid)['location']==='manager_dashboard.php#gl-rooms','manager room action routes to manager dashboard');
         verifyHttp((int)$pdo->query("SELECT is_active FROM hms_rooms WHERE id=".(int)$toggleRoom['id'])->fetchColumn()===1-(int)$toggleRoom['is_active'],'manager toggles room');
-        request('admin_action.php',$toggle,$portalSid);
+        request('manager_action.php',$toggle,$portalSid);
         verifyHttp((int)$pdo->query("SELECT COUNT(*) FROM gl_manager_audit WHERE staff_id=".$sampleId." AND action='room_toggle'")->fetchColumn()===2,'manager actions separately audited');
         $portalCsrf=pageCsrf(request('staff_dashboard.php?view=attendance',null,$portalSid));
         $clock=['csrf'=>$portalCsrf,'action'=>'check_in','staff_id'=>$otherStaffId];
@@ -220,9 +244,9 @@ try {
         verifyHttp(str_contains(request('greenleaf_payroll.php?staff_id='.$sampleId.'&month='.$month,null,$admin)['body'],'Staff (self-reported)'),'admin sees staff attendance source');
         // Operations: staff and customer identities, leave approval, housekeeping and complaint lifecycle.
         $leavePath='staff_operations.php?view=leave';$workPath='staff_operations.php?view=work';
-        $adminLeave='admin_operations.php?view=leave';$adminReq='admin_operations.php?view=requests';
-        verifyHttp(request($adminLeave,null,$portalSid)['status']===200,'manager may review leave');
-        verifyHttp(request($adminReq,null,$sid)['status']===403,'customer cannot administer requests');
+        $adminLeave='admin_operations.php?view=leave';$adminReq='admin_operations.php?view=requests';$managerLeave='manager_operations.php?view=leave';$managerReq='manager_operations.php?view=requests';
+        verifyHttp(request($managerLeave,null,$portalSid)['status']===200,'manager may review leave');
+        verifyHttp(request($adminReq,null,$sid)['location']==='admin_login.php','customer cannot administer requests');
         verifyHttp(request('guest_requests.php',null,$portalSid)['location']==='login.php','staff cannot see guest requests');
         $leaveDate=(new DateTimeImmutable('today',new DateTimeZone('Asia/Colombo')))->modify('+3 days')->format('Y-m-d');
         $leave=['csrf'=>$portalCsrf,'action'=>'apply','staff_id'=>$otherStaffId,'start_date'=>$leaveDate,'end_date'=>$leaveDate,'leave_type'=>'personal','reason'=>'CI leave approval'];
@@ -232,7 +256,7 @@ try {
         $leaveId=(int)$lr['id'];
         verifyHttp(str_contains(request($leavePath,$leave,$portalSid)['body'],'already have a pending or approved leave'),'overlapping application blocked');
         verifyHttp(str_contains(request($adminLeave,null,$admin)['body'],'CI leave approval'),'admin sees pending leave');
-        verifyHttp(str_contains(request($adminLeave,['csrf'=>$portalCsrf,'id'=>$leaveId,'action'=>'approved','note'=>'Forged'],$portalSid)['body'],'Managers cannot decide their own leave'),'manager cannot self approve');
+        verifyHttp(str_contains(request($managerLeave,['csrf'=>$portalCsrf,'id'=>$leaveId,'action'=>'approved','note'=>'Forged'],$portalSid)['body'],'Managers cannot decide their own leave'),'manager cannot self approve');
         verifyHttp(request($adminLeave,['csrf'=>$adminCsrf,'id'=>$leaveId,'action'=>'approved','note'=>'Approved by CI'],$admin)['status']===303,'admin approves leave');
         verifyHttp(str_contains(request($leavePath,null,$portalSid)['body'],'Approved by CI'),'staff sees decision');
         verifyHttp(str_contains(request($adminLeave,['csrf'=>$adminCsrf,'id'=>$leaveId,'action'=>'rejected','note'=>'Changed'],$admin)['body'],'already been decided'),'final decision protected');
@@ -277,9 +301,9 @@ try {
             verifyHttp($houseChange['status']===200,'password mismatch remains on form');
             $housePass=bin2hex(random_bytes(12));
             $houseChange=request('staff_password.php',['csrf'=>pageCsrf(request('staff_password.php',null,$houseSid)),'current'=>$houseTemp[1],'new'=>$housePass,'repeat'=>$housePass],$houseSid);
-            $houseSid=rotatedStaffSession($houseChange);verifyHttp(request('manager_dashboard.php',null,$houseSid)['status']===403,'ordinary staff denied manager dashboard');verifyHttp(request($adminLeave,null,$houseSid)['status']===403,'ordinary staff denied leave decisions');$houseCsrf=pageCsrf(request($workPath,null,$houseSid));
+            $houseSid=rotatedStaffSession($houseChange);verifyHttp(request('manager_dashboard.php',null,$houseSid)['status']===403,'ordinary staff denied manager dashboard');verifyHttp(request($managerLeave,null,$houseSid)['status']===403,'ordinary staff denied leave decisions');$houseCsrf=pageCsrf(request($workPath,null,$houseSid));
             $assignment['staff_id']=$houseId;$assignment['csrf']=$portalCsrf;
-            verifyHttp(request($adminReq,$assignment,$portalSid)['status']===303,'manager assigns housekeeping');$assignment['csrf']=$adminCsrf;
+            verifyHttp(request($managerReq,$assignment,$portalSid)['status']===303,'manager assigns housekeeping');$assignment['csrf']=$adminCsrf;
             verifyHttp(str_contains(request($workPath,null,$houseSid)['body'],'CI clean room'),'assigned housekeeper sees job');
             verifyHttp(!str_contains(request($workPath,null,$portalSid)['body'],'CI clean room'),'other staff cannot view job');
             verifyHttp(str_contains(request($workPath,['csrf'=>$portalCsrf,'request_id'=>$task,'action'=>'start','note'=>'Forged'],$portalSid)['body'],'not assigned to you'),'other staff cannot progress job');
@@ -294,7 +318,7 @@ try {
             $state->execute([$task]);verifyHttp($state->fetchColumn()==='resolved','work resolved');
             $guestProgress=request('guest_requests.php',null,$sid);
             verifyHttp(str_contains($guestProgress['body'],'Cleaning completed')&&str_contains($guestProgress['body'],'Resolved')&&!str_contains($guestProgress['body'],$sampleRows[5]['staff_code']),'guest sees progress without employee details');
-            verifyHttp(request($adminLeave,['csrf'=>$portalCsrf,'id'=>$houseLeaveId,'action'=>'approved','note'=>''],$portalSid)['status']===303,'manager approves after active work resolved');
+            verifyHttp(request($managerLeave,['csrf'=>$portalCsrf,'id'=>$houseLeaveId,'action'=>'approved','note'=>''],$portalSid)['status']===303,'manager approves after active work resolved');
             verifyHttp(request('guest_requests.php',$clean,$sid)['status']===303,'new cleaning request after completion');
             $task2=(int)$pdo->query("SELECT MAX(id) FROM gl_guest_requests WHERE booking_id=".$opsBooking)->fetchColumn();
             $assignment['id']=$task2;
@@ -318,7 +342,7 @@ try {
         }
         verifyHttp(request($staffPortalPath,['csrf'=>$adminCsrf,'action'=>'disable'],$admin)['status']===303,'administrator disables access');
         verifyHttp(request('staff_dashboard.php',null,$portalSid)['location']==='staff_login.php','disabled account revokes session immediately');
-        verifyHttp(request('manager_dashboard.php',null,$portalSid)['location']==='admin_login.php','disabled manager denied operations');
+        verifyHttp(request('manager_dashboard.php',null,$portalSid)['location']==='login.php?portal=staff','disabled manager denied operations');
         $managerDisabled=$pdo->query("SELECT enabled,session_key,password_hash FROM gl_staff_accounts WHERE staff_id=".$sampleId)->fetch();
         $repeatedDisabled=request('staff_access.php',$managerSetup,$admin);
         verifyHttp(str_contains($repeatedDisabled['body'],'Existing profile and login were preserved.') && str_contains($repeatedDisabled['body'],'Not enabled'),'demo manager setup does not re-enable disabled account');
@@ -399,16 +423,22 @@ try {
     $roomLink='bookroom.php?id='.$room['id'].'&check_in='.$in.'&check_out='.$out;
     verifyHttp(str_contains(request($roomLink)['body'],'Sign in to book'),'public booking page shows availability');
     $adminBook=request($roomLink,null,$admin)['body'];
-    verifyHttp(!str_contains($adminBook,'Make reception booking') && !str_contains($adminBook,'admin_dashboard.php#gl-reception') && str_contains($adminBook,'Continue to customer login'),'public booking only offers customer login even for admin session');
-    $customerBook=request($roomLink,null,$sid)['body'];
-    verifyHttp(str_contains($customerBook,'Continue to booking') && !str_contains($customerBook,'admin_dashboard.php') && !str_contains($customerBook,'Make reception booking'),'customer can continue without admin navigation');
-    [$switchSid,$switchCsrf]=sessionFor($users[2],'admin');
-    $switch=request('logout.php',['csrf'=>$switchCsrf,'switch_room_id'=>$room['id'],'check_in'=>$in,'check_out'=>$out],$switchSid);
-    verifyHttp($switch['status']===303 && $switch['location']==='login.php?room_id='.$room['id'].'&check_in='.$in.'&check_out='.$out,'switch logs admin out and preserves room and stay dates');
-    $switched=rotatedStaffSession($switch);
-    verifyHttp(request($switch['location'],null,$switched)['status']===200,'customer sign-in form opens instead of admin dashboard');
-    @unlink(getenv('HOTEL_TEST_SESSION_DIR').'/sess_'.$switchSid);
-    @unlink(getenv('HOTEL_TEST_SESSION_DIR').'/sess_'.$switched);
+    verifyHttp(str_contains($adminBook,'Sign in to book') && !str_contains($adminBook,'admin_dashboard.php') && !str_contains($adminBook,'Make reception booking'),'admin cookie alone is anonymous on public booking');
+    $mixed='greenleaf_admin='.$admin.'; greenleaf_hms='.$sid;
+    $customerBook=request($roomLink,null,null,$mixed)['body'];
+    verifyHttp(str_contains($customerBook,'Continue to booking') && !str_contains($customerBook,'admin_dashboard.php') && !str_contains($customerBook,'Make reception booking'),'customer booking uses customer identity even with admin cookie present');
+    verifyHttp(request('admin_dashboard.php',null,null,$mixed)['status']===200,'admin dashboard uses admin cookie while customer signed in');
+    verifyHttp(request('admin_action.php',['csrf'=>$csrf,'action'=>'room_toggle','room_id'=>$room['id']],null,$mixed)['status']===403,'customer CSRF cannot authorize admin action even when both cookies exist');
+    verifyHttp(request('admin_dashboard.php',null,null,'greenleaf_admin='.$sid)['location']==='admin_login.php','copied customer session cannot authenticate admin');
+    verifyHttp(request('login.php',null,null,'greenleaf_hms='.$admin)['status']===200,'copied admin session cannot authenticate customer');
+    [$logoutAdmin,$logoutCsrf]=sessionFor($users[2],'admin');
+    $loggedOut=request('admin_logout.php',['csrf'=>$logoutCsrf],null,'greenleaf_admin='.$logoutAdmin.'; greenleaf_hms='.$sid);
+    verifyHttp($loggedOut['location']==='admin_login.php','admin logout returns to admin login');
+    verifyHttp(str_contains(request($roomLink,null,$sid)['body'],'Continue to booking'),'admin logout does not affect customer');
+    @unlink(getenv('HOTEL_TEST_SESSION_DIR').'/sess_'.$logoutAdmin);
+    [$logoutCustomer,$logoutCustomerCsrf]=sessionFor($users[0],'customer');
+    $loggedOut=request('logout.php',['csrf'=>$logoutCustomerCsrf],null,'greenleaf_admin='.$admin.'; greenleaf_hms='.$logoutCustomer);
+    verifyHttp($loggedOut['location']==='index.php' && request('admin_dashboard.php',null,$admin)['status']===200,'customer logout does not affect admin');
     verifyHttp(request('booking.php?room_id='.$room['id'])['status']===303,'anonymous booking requires auth');
     verifyHttp(str_contains(request('activities.php')['body'],'Swimming Pool') && str_contains(request('rooms.php')['body'],'Swimming Pool'),'swimming pool shown in directory');
     verifyHttp(request('booking.php',['room_id'=>$room['id'],'check_in'=>$in,'check_out'=>$out,'guests'=>1,'csrf'=>'bad'],$sid)['status']===403,'invalid form token rejected');
@@ -440,6 +470,9 @@ try {
     verifyHttp(str_contains(request($roomLink,null,$sid)['body'],'Resume your booking'),'hold owner can resume');
     verifyHttp(str_contains(request('booking.php',['room_id'=>$room['id'],'check_in'=>$in,'check_out'=>$out,'guests'=>1,'csrf'=>$otherCsrf],$other)['body'],'Room not available for these dates'),'server rejects occupied room');
     verifyHttp(request('booking_details.php?id='.$id,null,$other)['status']===403,'other guest cannot read reservation');
+    verifyHttp(request('admin_booking_details.php?id='.$id,null,$admin)['status']===200,'admin receipt is accessible only on separate administrative route');
+    verifyHttp(request('admin_booking_details.php?id='.$id,null,$sid)['location']==='admin_login.php','customer cannot open admin receipt');
+    verifyHttp(request('booking_details.php?id='.$id,null,$admin)['location']==='login.php','admin cookie does not open public receipt');
     $payments=request('payment.php?id='.$id,null,$sid);
     $path='payment.php?id='.$id;
     verifyHttp($payments['status']===200 && str_contains($payments['body'],'Normal payment at reception') && str_contains($payments['body'],'PayHere demo'),'payment choices');
@@ -456,7 +489,7 @@ try {
     verifyHttp(booking($id)['status']==='held','other guest cannot confirm');
     request('customer_booking_action.php',['csrf'=>$csrf,'booking_id'=>$id,'action'=>'pay_at_reception'],$sid);
     verifyHttp(booking($id)['status']==='confirmed' && paidAmount($id)===0.0,'reception confirmation is unpaid');
-    verifyHttp(request('admin_action.php',['csrf'=>$csrf,'booking_id'=>$id,'action'=>'checkin'],$sid)['status']===403,'customer cannot use admin check-in');
+    verifyHttp(request('admin_action.php',['csrf'=>$csrf,'booking_id'=>$id,'action'=>'checkin'],$sid)['location']==='admin_login.php','customer cannot use admin check-in');
     verifyHttp(request('admin_action.php',['csrf'=>$adminCsrf,'booking_id'=>$id,'action'=>'checkin','id_checked'=>'1'],$admin)['location']==='admin_dashboard.php#gl-bookings','check-in returns to bookings');
     verifyHttp($pdo->query("SELECT detail FROM hms_audit WHERE action='checkin' AND booking_id=".(int)$id)->fetchColumn()==='ID checked in person','record verification without ID number');
     verifyHttp(booking($id)['status']==='checked_in','staff checked in');
@@ -503,8 +536,8 @@ try {
         verifyHttp(($statuses['email']??'')==='sent' && ($statuses['sms']??'')==='failed','SMTP accepted and missing SMS credentials reported independently');
         $cancel=['csrf'=>$csrf,'booking_id'=>$id,'action'=>'cancel','reason'=>'Testing'];
         verifyHttp(request('customer_booking_action.php',$cancel,$sid)['status']===403,'customer cancel denied');
-        verifyHttp(request('admin_action.php',$cancel,$sid)['status']===403,'staff cancel restricted');
-        verifyHttp(request('admin_action.php',['csrf'=>$csrf,'booking_id'=>$id,'action'=>'complete_checkout'],$sid)['status']===403,'staff checkout restricted');
+        verifyHttp(request('admin_action.php',$cancel,$sid)['location']==='admin_login.php','staff cancel restricted');
+        verifyHttp(request('admin_action.php',['csrf'=>$csrf,'booking_id'=>$id,'action'=>'complete_checkout'],$sid)['location']==='admin_login.php','staff checkout restricted');
         $cancel['csrf']=$adminCsrf;
         if ($method==='bank') {
             // Simulate the next day's arrival in the disposable test fixture.

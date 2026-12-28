@@ -3,6 +3,7 @@ declare(strict_types=1);
 require __DIR__.'/config.php';
 require_once __DIR__.'/stay-guide.php';
 require_once __DIR__.'/parking-bays.php';
+if(defined('GL_ADMIN_SESSION')&&GL_ADMIN_SESSION)requireAdmin();else requireCustomer();
 expireDueHolds(100);
 $b=viewBooking((int)($_GET['id']??0));$id=(int)$b['id'];$u=guest();
 $cancelled=in_array($b['status'],['cancelled','expired'],true);
@@ -63,10 +64,10 @@ if (in_array($b['status'],['held','confirmed','checked_in','checkout_pending'],t
         <tr><th>Balance due</th><th><?=money($due)?></th></tr>
     </tbody></table></div>
     <?php if($demo['rows'] && $b['status']!=='confirmed'):?><p class="alert">Demo only · No real money moved.</p><?php elseif($cancelled):?><p>No further charges. Refunds are marked complete only when the hotel records the actual refund.</p><?php endif;?>
-    <?php if($b['status']==='held'):?>
+    <?php if(($u['role']??'')==='customer'&&$b['status']==='held'):?>
         <p>Hold ends <?=h(hotelLocalTime($b['hold_expires_at']))?>. Choose how to confirm your reservation.</p>
         <a class="btn" href="payment.php?id=<?=$id?>">Choose payment method</a>
-    <?php elseif($b['status']==='checkout_pending' && $due>0):?><a class="btn" href="payment.php?id=<?=$id?>">Pay remaining balance</a>
+    <?php elseif(($u['role']??'')==='customer' && $b['status']==='checkout_pending' && $due>0):?><a class="btn" href="payment.php?id=<?=$id?>">Pay remaining balance</a>
     <?php elseif($b['status']==='confirmed' && $due>0):?><p>Booking confirmed. Pay the outstanding bill at reception or when checkout opens.</p><?php endif;?>
     <?php if($b['status']==='completed' && (int)$b['user_id']===(int)$u['id']):?><p><a class="btn" href="review.php?id=<?=$id?>">Review this room</a> <a class="btn" href="hotel_review.php?id=<?=$id?>">Review hotel</a></p><?php endif;?>
     <h3>Payment history</h3>

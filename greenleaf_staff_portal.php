@@ -52,7 +52,7 @@ function glRequireStaff(PDO $pdo,bool $allowPasswordChange=false): array {
 }
 function glStaffStartSession(int $id,string $key): void {
     session_regenerate_id(true);
-    $_SESSION=['gl_staff_auth'=>['id'=>$id,'key'=>$key,'expires'=>time()+28800,'last'=>time()]];
+    $_SESSION=['gl_portal_scope'=>'public','gl_staff_auth'=>['id'=>$id,'key'=>$key,'expires'=>time()+28800,'last'=>time()]];
 }
 function glStaffAuthenticate(PDO $pdo,string $code,string $password): ?array {
     // Lock the staff row before the account row, consistently with admin resets and punch actions.

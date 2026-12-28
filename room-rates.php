@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+const GL_ADMIN_SESSION = true;
 require __DIR__.'/config.php';
 require_once __DIR__.'/stay-guide.php';
 $admin=requireAdmin();
