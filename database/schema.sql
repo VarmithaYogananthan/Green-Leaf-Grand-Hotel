@@ -179,7 +179,7 @@ CREATE TABLE IF NOT EXISTS gl_staff_leave_requests (
         reason VARCHAR(1000) NOT NULL,
         status ENUM('pending','approved','rejected','withdrawn') NOT NULL DEFAULT 'pending',
         decision_note VARCHAR(1000) NOT NULL DEFAULT '',decided_by BIGINT UNSIGNED NULL,
-        decided_at DATETIME NULL,created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        decision_role ENUM('admin','manager') NULL,decided_at DATETIME NULL,created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         INDEX gl_leave_dates(staff_id,status,start_date,end_date),INDEX gl_leave_queue(status,created_at),
         FOREIGN KEY(staff_id) REFERENCES hms_staff(id) ON DELETE RESTRICT
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -202,10 +202,23 @@ CREATE TABLE IF NOT EXISTS gl_guest_requests (
 CREATE TABLE IF NOT EXISTS gl_guest_request_events (
         id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
         request_id BIGINT UNSIGNED NOT NULL,
-        actor_role ENUM('customer','admin','staff') NOT NULL,actor_id BIGINT UNSIGNED NOT NULL,
+        actor_role ENUM('customer','admin','staff','manager') NOT NULL,actor_id BIGINT UNSIGNED NOT NULL,
         status ENUM('pending','assigned','in_progress','resolved','rejected','cancelled') NOT NULL,
         note VARCHAR(1000) NOT NULL DEFAULT '',created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY(request_id) REFERENCES gl_guest_requests(id) ON DELETE CASCADE,
         INDEX gl_request_timeline(request_id,id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+
+
+-- Manager access is granted by an administrator; it is not inferred from job title.
+CREATE TABLE IF NOT EXISTS gl_manager_access (
+ staff_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,enabled TINYINT(1) NOT NULL DEFAULT 1,changed_by BIGINT UNSIGNED NOT NULL,
+ changed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ FOREIGN KEY(staff_id) REFERENCES hms_staff(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS gl_manager_audit (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,staff_id BIGINT UNSIGNED NOT NULL,booking_id BIGINT UNSIGNED NULL,
+ action VARCHAR(60) NOT NULL,detail VARCHAR(255) NOT NULL DEFAULT '',created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ INDEX gl_manager_audit_staff(staff_id,created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

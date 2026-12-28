@@ -159,7 +159,7 @@ uiHeader('Booking Summary');
                         </span>
 
                         <strong>
-                            LKR <?= number_format($line, 2) ?>
+                            <?=glIsParking($service)?'Free · LKR 0.00':'LKR '.number_format($line,2)?>
                         </strong>
 
                     </div>

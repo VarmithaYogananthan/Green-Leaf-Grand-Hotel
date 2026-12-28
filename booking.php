@@ -3,14 +3,18 @@ declare(strict_types=1);
 
 require __DIR__ . '/config.php';
 require_once __DIR__.'/stay-guide.php';
-
-$user = requireCustomer();
+require_once __DIR__.'/greenleaf_availability.php';
 
 $roomId = (int)($_GET['room_id'] ?? $_POST['room_id'] ?? 0);
 
 if ($roomId <= 0) {
     redirect('rooms.php');
 }
+$user=guest();
+if($_SERVER['REQUEST_METHOD']==='GET'&&(!$user||$user['role']!=='customer')){
+    redirect(($user?'bookroom.php?id=':'login.php?room_id=').$roomId.glDateSuffix($_GET));
+}
+$user=requireCustomer();
 
 $stmt = $pdo->prepare("
     SELECT *
@@ -43,6 +47,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     try {
         validateDates($checkIn,$checkOut);
+        if($own=glOwnHold($pdo,(int)$user['id'],$roomId,$checkIn,$checkOut))redirect('payment.php?id='.$own);
+        if(isset(glBookedRooms($pdo,$checkIn,$checkOut)[$roomId]))throw new DomainException('Room not available for these dates. Please select another room or dates.');
         if ($guests < 1 || $guests > (int)$room['max_guests']) {
             throw new DomainException('Invalid number of guests for this room.');
         }
@@ -128,7 +134,7 @@ uiHeader('Book Room');
                         name="check_in"
                         min="<?= (new DateTimeImmutable('today',new DateTimeZone('Asia/Colombo')))->format('Y-m-d') ?>"
                         required
-                        value="<?= h($_POST['check_in'] ?? $previous['check_in'] ?? '') ?>"
+                        value="<?= h($_POST['check_in'] ?? (is_string($_GET['check_in']??null)?$_GET['check_in']:($previous['check_in']??''))) ?>"
                     >
                 </div>
 
@@ -140,7 +146,7 @@ uiHeader('Book Room');
                         name="check_out"
                         min="<?= (new DateTimeImmutable('tomorrow',new DateTimeZone('Asia/Colombo')))->format('Y-m-d') ?>"
                         required
-                        value="<?= h($_POST['check_out'] ?? $previous['check_out'] ?? '') ?>"
+                        value="<?= h($_POST['check_out'] ?? (is_string($_GET['check_out']??null)?$_GET['check_out']:($previous['check_out']??''))) ?>"
                     >
                 </div>
 

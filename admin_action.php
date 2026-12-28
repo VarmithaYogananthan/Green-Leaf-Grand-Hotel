@@ -1,5 +1,8 @@
 <?php
-require __DIR__.'/config.php';$admin=requireAdmin();verifyCsrf();$action=input('action',40);$bookingId=(int)($_POST['booking_id']??0);$notifyId=null;$notifyEvent='';$resendNotice=false;
+require __DIR__.'/config.php';require_once __DIR__.'/greenleaf_manager.php';$admin=requireHotelOperator();verifyCsrf();$action=input('action',40);
+$operatorHome=glOperatorHome($admin);$manager=$admin['role']==='manager';
+if($manager&&!in_array($action,['room_add','room_toggle','staff_booking','checkin','cancel','prepare_checkout','complete_checkout'],true)){http_response_code(403);exit('Payment, account and financial actions require an administrator.');}
+if($manager&&$action==='staff_booking'&&input('external_paid_reference',120)!==''){http_response_code(403);exit('Only administrators record external payments.');}$bookingId=(int)($_POST['booking_id']??0);$notifyId=null;$notifyEvent='';$resendNotice=false;
 try {
  if ($action==='room_add') {
     $number=input('room_number',40);$name=input('room_name',160);$type=input('room_type',100);$description=input('description',2000);$price=(float)($_POST['price']??0);$capacity=(int)($_POST['capacity']??0);
@@ -19,7 +22,7 @@ try {
     $prices=$_POST['prices']??[];
     if (!is_array($prices) || !$prices) throw new DomainException('No activity prices supplied.');
     $pdo->beginTransaction();
-    $update=$pdo->prepare('UPDATE hms_services SET price=? WHERE id=? AND price=0');
+    $update=$pdo->prepare("UPDATE hms_services SET price=? WHERE id=? AND price=0 AND LOWER(TRIM(code))<>'parking' AND LOWER(TRIM(name))<>'parking'");
     $count=0;
     foreach ($prices as $serviceId=>$price) {
         if ($price==='') continue;
@@ -42,7 +45,11 @@ try {
     audit((int)$admin['id'],null,'service_add',$code);flash('Activity created. Set a price and enable it below.','success');
  } elseif($action==='service_update') {
     $id=(int)($_POST['service_id']??0);$price=(float)($_POST['price']??-1);$unit=input('billing_unit',20);$enabled=isset($_POST['enabled'])?1:0;
-    if($id<1||$price<0||$price>100000000||!in_array($unit,['per_booking','per_night'],true)||($enabled && $price<=0))throw new DomainException('Set a valid price before enabling a service.');
+    $find=$pdo->prepare('SELECT code,name FROM hms_services WHERE id=?');$find->execute([$id]);$existingService=$find->fetch();
+    if(!$existingService)throw new DomainException('Service unavailable.');
+    $freeParking=glIsParking($existingService)||glIsParking(['name'=>input('name',100)]);
+    if($freeParking){$price=0;$unit='per_booking';}
+    if($id<1||$price<0||$price>100000000||!in_array($unit,['per_booking','per_night'],true)||($enabled && $price<=0&&!$freeParking))throw new DomainException('Set a valid price before enabling a service.');
     $label=input('name',100);
     if ($label==='') throw new DomainException('Enter an activity name.');
     $pdo->prepare('UPDATE hms_services SET name=?,price=?,billing_unit=?,is_active=? WHERE id=?')->execute([$label,number_format($price,2,'.',''),$unit,$enabled,$id]);audit((int)$admin['id'],null,'service_update',(string)$id);flash('Service updated.','success');
@@ -57,7 +64,7 @@ try {
     $source=input('source',30);if($source==='website')throw new DomainException('Use customer website flow for website bookings.');
     $external=input('external_paid_reference',120);
     if ($external!=='' && $source!=='third_party') throw new DomainException('External payment reference allowed for third-party bookings only.');
-    $id=createBooking(['user_id'=>$existing? (int)$existing:null,'room_id'=>(int)($_POST['room_id']??0),'guest_name'=>input('guest_name',160),'guest_email'=>$email,'guest_phone'=>input('guest_phone',32),'source'=>$source,'external_reference'=>input('external_reference',120),'check_in'=>input('check_in',10),'check_out'=>input('check_out',10),'guests'=>(int)($_POST['guests']??1),'services'=>[]]);
+    $id=createBooking(['user_id'=>$existing? (int)$existing:null,'room_id'=>(int)($_POST['room_id']??0),'guest_name'=>input('guest_name',160),'guest_email'=>$email,'guest_phone'=>customerPhone(input('guest_phone',32))??'','source'=>$source,'external_reference'=>input('external_reference',120),'check_in'=>input('check_in',10),'check_out'=>input('check_out',10),'guests'=>(int)($_POST['guests']??1),'services'=>[]]);
     if ($external!=='') {
        $b=booking($id);
        try {
@@ -66,7 +73,7 @@ try {
           error_log('Staff booking '.$id.' saved but external receipt could not be recorded: '.$paymentError->getMessage());
           audit((int)$admin['id'],$id,'staff_booking_receipt_failed','Manually reconcile externally received payment');
           flash('Booking created but receipt NOT recorded. Check actual third-party payment in dashboard.','error');
-          redirect('admin_dashboard.php#gl-bookings');
+          redirect($operatorHome.'#gl-bookings');
        }
     }
     audit((int)$admin['id'],$id,'staff_booking',$source);$notifyId=$id;$notifyEvent='confirmed';flash('Staff booking confirmed. Confirm any external payment against the provider statement.','success');
@@ -79,6 +86,7 @@ try {
         if($b['check_in'] > (new DateTimeImmutable('now',new DateTimeZone('Asia/Colombo')))->format('Y-m-d'))throw new DomainException('Cannot check in before the scheduled arrival date.');
         $pdo->prepare("UPDATE hms_bookings SET status='checked_in',checked_in_at=UTC_TIMESTAMP() WHERE id=?")->execute([$bookingId]);
     } elseif($action==='cancel') {
+        if($manager){$q=$pdo->prepare('SELECT COUNT(*) FROM hms_payments WHERE booking_id=?');$q->execute([$bookingId]);if((int)$q->fetchColumn()>0||demoLedger($bookingId)['rows'])throw new DomainException('A payment exists. Only an administrator can cancel or refund this booking.');}
         cancelLockedBooking($b,input('reason',255));
         $notifyId=$bookingId;$notifyEvent='cancelled';
     } elseif($action==='add_service') {
@@ -138,4 +146,4 @@ $screen=match($action){
     'refund_record'=>'gl-refunds',
     default=>'gl-dashboard',
 };
-redirect('admin_dashboard.php#'.$screen);
+redirect($operatorHome.'#'.$screen);

@@ -2,7 +2,7 @@
 declare(strict_types=1);
 const GL_LEVELS=['Ground floor','First floor','Second floor','Third floor','Ask reception'];
 const GL_EXTRAS=[
-'parking'=>[0,'Entrance courtyard','Choose a bike bay or a shared car, auto or van space at review.'],
+'parking'=>[0,'Entrance courtyard','Complimentary parking for hotel guests. Choose a bike bay or a shared car, auto or van space at review.'],
 'breakfast'=>[0,'Dining room','Start the morning with breakfast near reception.'],
 'lunch'=>[0,'Dining room','Add a midday meal to your stay.'],
 'dinner'=>[0,'Dining room','Join us in the dining room for your evening meal.'],
@@ -42,4 +42,21 @@ function glExtra(array $s):array {
     if(!isset(GL_EXTRAS[$k])) foreach(GL_EXTRAS as $candidate=>$info) if(stripos($s['name'],$candidate)!==false){$k=$candidate;break;}
     [$floor,$area,$text]=GL_EXTRAS[$k]??[4,'','Please check details with reception.'];
     return ['photo'=>'gl-gallery/'.(isset(GL_EXTRAS[$k])?$k:'lobby').'.webp','location'=>GL_LEVELS[$floor].($area?' · '.$area:''),'text'=>$text,'floor'=>$floor];
+}
+
+
+// Facilities remain visible even if their paid service is disabled or missing.
+function glFacilityDirectory(array $services): array {
+    $found=[];
+    foreach($services as $s){
+        $key=strtolower((string)$s['code']);
+        if($key==='swimming_pool'||stripos((string)$s['name'],'swimming pool')!==false)$key='pool';
+        if(glIsParking($s))$key='parking';
+        if(empty($s['is_active'])&&!in_array($key,['pool','parking'],true))continue;
+        if(!isset($found[$key])||!empty($s['is_active']))$found[$key]=$s;
+    }
+    foreach(['pool'=>'Swimming Pool','parking'=>'Parking'] as $code=>$name){
+        if(!isset($found[$code]))$found[$code]=['code'=>$code,'name'=>$name,'price'=>0,'billing_unit'=>'per_booking','is_active'=>0];
+    }
+    return array_values($found);
 }

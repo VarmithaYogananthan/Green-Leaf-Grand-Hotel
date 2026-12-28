@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__.'/config.php';
-require_once __DIR__.'/greenleaf_staff_portal.php';
+require_once __DIR__.'/greenleaf_manager.php';
 $staff=glRequireStaff($pdo,true);$error='';
 if($_SERVER['REQUEST_METHOD']==='POST'){
     verifyCsrf();
@@ -12,7 +12,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         $key=glStaffChangePassword($pdo,$staff,$current,$new);
         glStaffStartSession((int)$staff['id'],$key);
         flash('Password changed. Welcome to your staff dashboard.','success');
-        redirect('staff_dashboard.php');
+        redirect(glStaffLanding($pdo,(int)$staff['id']));
     }catch(Throwable $e){
         $_SESSION['gl_staff_password_attempts']=(int)($_SESSION['gl_staff_password_attempts']??0)+1;
         if($_SESSION['gl_staff_password_attempts']>=5){unset($_SESSION['gl_staff_auth']);redirect('staff_login.php');}

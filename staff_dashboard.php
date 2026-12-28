@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require __DIR__.'/config.php';
 require_once __DIR__.'/greenleaf_operations.php';
+require_once __DIR__.'/greenleaf_manager.php';
 $staff=glRequireStaff($pdo);$id=(int)$staff['id'];$sample=glIsSampleStaff((string)$staff['staff_code']);
 $views=['overview'=>'Overview','shifts'=>'My shifts','attendance'=>'My attendance','salary'=>'My salary','profile'=>'My profile'];
 $view=is_string($_GET['view']??null)&&isset($views[$_GET['view']])?$_GET['view']:'overview';

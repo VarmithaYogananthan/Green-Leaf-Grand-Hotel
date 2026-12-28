@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 function includesParking(array $services): bool {
     foreach ($services as $s) {
-        if ($s['code']==='parking' || strtolower(trim($s['name']))==='parking') return true;
+        if (glIsParking($s)) return true;
     }
     return false;
 }

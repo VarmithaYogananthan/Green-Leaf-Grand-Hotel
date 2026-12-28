@@ -57,15 +57,16 @@ function guest(): ?array {
     return $user;
 }
 function postLoginDestination(array $user): string {
+    require_once __DIR__.'/greenleaf_availability.php';
     if (($user['role'] ?? '') === 'admin') {
         unset($_SESSION['booking_return']);
         return 'admin_dashboard.php';
     }
     $path = $_SESSION['booking_return'] ?? '';
     unset($_SESSION['booking_return']);
-    if (is_string($path) && preg_match('/\Abookroom\.php\?id=([1-9][0-9]{0,9})\z/D', $path, $m)) {
+    if (is_string($path) && preg_match('/\Abookroom\.php\?id=([1-9][0-9]{0,9})(?:&check_in=(\d{4}-\d{2}-\d{2})&check_out=(\d{4}-\d{2}-\d{2}))?\z/D', $path, $m)) {
         $room = activeRoom((int)$m[1]);
-        if ($room) return 'bookroom.php?id='.(int)$room['id'];
+        if ($room) return 'bookroom.php?id='.(int)$room['id'].glDateSuffix(['check_in'=>$m[2]??'','check_out'=>$m[3]??'']);
     }
     return 'rooms.php';
 }
@@ -84,7 +85,7 @@ function uiHeader(string $title, bool $adminAuth=false): void {
     }
     echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.h($title).' | '.$name.'</title><link rel="stylesheet" href="assets/hotel.css?v=3"></head><body><header class="top"><a class="brand" href="index.php"><img src="image/GreenLeafGrandlogo.png" alt="">'.$name.'</a><nav aria-label="Main navigation"><a href="rooms.php">Rooms</a><a href="activities.php">Extra Activities</a><a href="contact.php">Contact Us</a>';
     if (!$user) {
-        echo '<a href="login.php">Guest Login</a><a href="staff_login.php">Staff Login</a>';
+        echo '<a href="login.php">Login</a>';
     } else {
         if ($user['role'] === 'admin') echo '<a href="admin_dashboard.php">Admin dashboard</a>';
         else echo '<a href="mybooking.php">My Bookings</a><a href="guest_requests.php">Guest services</a>';
@@ -104,7 +105,16 @@ function uiFooter(): void {
 }
 function errorPage(string $title, string $message, int $status=400): never {http_response_code($status); uiHeader($title); echo '<section class="panel"><h1>'.h($title).'</h1><p>'.h($message).'</p><a class="btn" href="rooms.php">Back to rooms</a></section>';uiFooter();exit;}
 function input(string $key,int $max=255): string { return substr(trim((string)($_POST[$key]??'')),0,$max); }
-function audit(int $adminId, ?int $bookingId, string $action, string $detail=''): void { global $pdo; $pdo->prepare('INSERT INTO hms_audit(admin_id,booking_id,action,detail) VALUES(?,?,?,?)')->execute([$adminId,$bookingId,$action,substr($detail,0,255)]); }
+function audit(int $adminId, ?int $bookingId, string $action, string $detail=''): void {
+    global $pdo;
+    // The operator guard sets this actor only for a verified, explicitly granted manager session.
+    $manager=$GLOBALS['glManagerActor']??null;
+    if($manager&&$manager['role']==='manager'&&(int)$manager['id']===$adminId){
+        $pdo->prepare('INSERT INTO gl_manager_audit(staff_id,booking_id,action,detail) VALUES(?,?,?,?)')->execute([$adminId,$bookingId,$action,substr($detail,0,255)]);
+        return;
+    }
+    $pdo->prepare('INSERT INTO hms_audit(admin_id,booking_id,action,detail) VALUES(?,?,?,?)')->execute([$adminId,$bookingId,$action,substr($detail,0,255)]);
+}
 function validateDates(string $cin,string $cout): int {
     $n=nights($cin,$cout);
     if ($cin < (new DateTimeImmutable('now',new DateTimeZone('Asia/Colombo')))->format('Y-m-d')) throw new DomainException('Check-in date is in the past.');
@@ -214,6 +224,10 @@ function expireDueHolds(int $limit=100): int {
     return $count;
 }
 // Some older WAMP tables return Name, Code and Price rather than lowercase keys.
+function glIsParking(array $row): bool {
+    $row=array_change_key_case($row,CASE_LOWER);
+    return strtolower(trim((string)($row['code']??'')))==='parking' || strtolower(trim((string)($row['name']??'')))==='parking';
+}
 function activityRow(array $row): array {
     $row=array_change_key_case($row,CASE_LOWER);
     $row['code']=strtolower(trim((string)($row['code']??'')));
@@ -223,6 +237,7 @@ function activityRow(array $row): array {
         $row['name']=$names[$row['code']] ?? ucwords(str_replace('_',' ',$row['code']));
     }
     if (trim($row['name'])==='') $row['name']='Activity #'.(int)$row['id'];
+    if(glIsParking($row)){$row['price']='0.00';$row['billing_unit']='per_booking';}
     return $row;
 }
 function activityCatalogue(bool $activeOnly=true): array {

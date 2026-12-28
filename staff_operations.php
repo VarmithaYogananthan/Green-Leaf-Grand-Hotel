@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require __DIR__.'/config.php';
 require_once __DIR__.'/greenleaf_operations.php';
+require_once __DIR__.'/greenleaf_manager.php';
 $staff=glRequireStaff($pdo);$id=(int)$staff['id'];
 $view=($_GET['view']??'leave')==='work'?'work':'leave';
 $error='';$rows=[];$ready=true;

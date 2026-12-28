@@ -2,7 +2,8 @@
 declare(strict_types=1);
 require __DIR__.'/config.php';
 require_once __DIR__.'/greenleaf_operations.php';
-$admin=requireAdmin();$uid=(int)$admin['id'];
+require_once __DIR__.'/greenleaf_manager.php';
+$admin=requireHotelOperator();$manager=$admin['role']==='manager';$uid=(int)$admin['id'];
 header('Cache-Control: no-store, private');
 $view=($_GET['view']??'requests')==='leave'?'leave':'requests';$isLeave=$view==='leave';
 $types=glOpTypes();$leaveTypes=glOpLeaveTypes();
@@ -65,11 +66,11 @@ try{
 function glOpPageLink(string $view,string $filter,string $type,string $search,int $page): string {
     return 'admin_operations.php?'.http_build_query(['view'=>$view,'status'=>$filter,'type'=>$type,'q'=>$search,'page'=>$page]);
 }
-uiHeader($isLeave?'Staff leave approvals':'Guest requests & complaints');
+glOperatorHeader($isLeave?'Staff leave approvals':'Guest requests & complaints',$admin);
 $glAdminPage=$isLeave?'leave-requests':'guest-requests';require __DIR__.'/greenleaf_admin_shell.php';
 ?>
 <link rel="stylesheet" href="assets/hotel-operations.css">
-<div class="op-heading"><h1><?=$isLeave?'Staff leave approvals':'Guest requests &amp; complaints'?></h1><a class="btn muted" href="admin_dashboard.php">Overview</a></div>
+<div class="op-heading"><h1><?=$isLeave?'Staff leave approvals':'Guest requests &amp; complaints'?></h1><a class="btn muted" href="<?=h(glOperatorHome($admin))?>">Overview</a></div>
 <p><?=$isLeave?'Review applications, check scheduling conflicts and approve or reject each request.':'Oversee complaints, housekeeping, maintenance and guest assistance from one work queue.'?></p>
 <?php if($error):?><p class="alert error" role="alert"><?=h($error)?></p><?php endif;?>
 <?php if($ready):?>
@@ -95,7 +96,7 @@ $glAdminPage=$isLeave?'leave-requests':'guest-requests';require __DIR__.'/greenl
 <p class="op-description"><?=h($r['reason'])?></p>
 <?php if($r['decision_note']!==''):?><p><strong>Decision:</strong> <?=h($r['decision_note'])?></p><?php endif;?>
 <?php if($r['decided_at']):?><p class="op-meta">Updated <?=h(hotelLocalTime($r['decided_at']))?></p><?php endif;?>
-<?php if($r['status']==='pending'):?>
+<?php if($r['status']==='pending'&&(!$manager||(int)$r['staff_id']!==$uid)):?>
 <?php if($r['shift_conflicts']||$r['active_work']):?><p class="alert"><?= (int)$r['shift_conflicts']?> scheduled shift(s) during leave · <?=(int)$r['active_work']?> open work assignment(s). Review staffing before approving. <a href="staff_management.php">Manage shifts</a> · <a href="admin_operations.php?view=requests&amp;q=<?=rawurlencode($r['staff_code'])?>">Review assigned jobs</a></p><?php endif;?>
 <form method="post"><?=csrfInput()?><input type="hidden" name="id" value="<?=(int)$r['id']?>">
 <label>Decision note (required for rejection)<textarea name="note" maxlength="1000" placeholder="Explain the decision to the staff member"></textarea></label>
@@ -103,7 +104,7 @@ $glAdminPage=$isLeave?'leave-requests':'guest-requests';require __DIR__.'/greenl
 <?php endif;?>
 <?php else: $open=in_array($r['status'],['pending','assigned','in_progress'],true);$complaint=$r['request_type']==='complaint';$department=glOpDepartment($r['request_type']);$eligible=glOpEligible($r['request_type'],$r['booking_status']);?>
 <div class="op-heading"><h3>#<?=(int)$r['id']?> · <?=h($types[$r['request_type']])?></h3><div><span class="op-status <?=h($r['priority'])?>"><?=h(glOpLabel($r['priority']))?></span> <span class="op-status <?=h($r['status'])?>"><?=h(glOpLabel($r['status']))?></span></div></div>
-<p><strong><?=h($r['guest_name'])?> · Room <?=h($r['room_number'])?></strong> · <a href="booking_details.php?id=<?=(int)$r['booking_id']?>"><?=h($r['reference'])?></a> · <?=h(glOpLabel($r['booking_status']))?></p>
+<p><strong><?=h($r['guest_name'])?> · Room <?=h($r['room_number'])?></strong> · <a href="<?=$manager?'manager_dashboard.php?booking='.(int)$r['booking_id'].'#gl-bookings':'booking_details.php?id='.(int)$r['booking_id']?>"><?=h($r['reference'])?></a> · <?=h(glOpLabel($r['booking_status']))?></p>
 <p class="op-meta">Submitted <?=h(hotelLocalTime($r['created_at']))?> · Updated <?=h(hotelLocalTime($r['updated_at']))?></p>
 <p class="op-description"><?=h($r['description'])?></p>
 <p><strong>Assigned to:</strong> <?=h($complaint?'Administration (private)':($r['full_name']?$r['full_name'].' · '.$r['staff_code']:'Not assigned'))?></p>
@@ -116,7 +117,7 @@ $glAdminPage=$isLeave?'leave-requests':'guest-requests';require __DIR__.'/greenl
 <?php if($open&&!$complaint&&$eligible): $available=array_filter($candidates,fn($s)=>!$department||in_array($department,explode(',',(string)$s['departments']),true));?>
 <label>Assign staff<?=$department?' ('.h($department).')':''?><select name="staff_id"><option value="0">Choose staff member</option><?php foreach($available as $s):?><option value="<?=(int)$s['id']?>" <?=(int)$r['assigned_staff_id']===(int)$s['id']?'selected':''?>><?=h($s['full_name'].' · '.$s['staff_code'].' · '.$s['job_title'])?></option><?php endforeach;?></select></label>
 <?php endif;?></div>
-<?php if($open&&!$complaint&&$eligible&&!$available):?><p class="small">No eligible staff with enabled portal access. <a href="greenleaf_staff_details.php">Manage staff details and logins</a>.</p><?php endif;?>
+<?php if($open&&!$complaint&&$eligible&&!$available):?><p class="small">No eligible staff with enabled portal access. <?php if($manager):?>Contact an administrator to enable staff access<?php else:?><a href="greenleaf_staff_details.php">Manage staff details and logins</a><?php endif;?>.</p><?php endif;?>
 <label>Customer-visible update (required to resolve, reject or reopen)<textarea name="note" maxlength="1000"></textarea></label>
 <div class="actions">
 <?php if($open):?>
