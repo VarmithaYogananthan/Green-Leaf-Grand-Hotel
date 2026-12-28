@@ -7,7 +7,7 @@ Existing WAMP installation: back up the hotel folder and MySQL database. Copy th
 
 The migration is additive and idempotent. It adds manager access and audit tables, extends operations audit roles, and sets the current parking catalogue price to LKR 0. It does not rewrite historical reservation invoices or payment records.
 
-* Rooms: select check-in/check-out, check live availability and book an available room. If you are signed in as admin, use Reception booking or Switch to customer login; to use both accounts simultaneously use separate normal/private browser windows. Customer login retains the room and dates through verification.
+* Rooms: select check-in/check-out, check live availability and book an available room. If you are signed in as admin, choose Continue to customer login (this signs the admin out); reception bookings are available only from the operations dashboard. To use both accounts simultaneously use separate normal/private browser windows. Customer login retains the room and dates through verification.
 * Parking: choose the free parking activity during the reservation to reserve a suitable bay. The room bill does not increase for parking. Availability is still enforced.
 * Swimming pool: Rooms and Extra Activities display the pool even if online booking is disabled. The existing illustrative floor plan places it on Third floor, Pool terrace; edit stay-guide.php if the real location differs.
 * Shared login: http://localhost/hotel/login.php — Customer or Staff / Manager. Customer/admin verification and staff password policies are unchanged.
