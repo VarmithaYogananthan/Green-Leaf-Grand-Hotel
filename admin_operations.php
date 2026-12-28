@@ -69,11 +69,12 @@ try{
 function glOpPageLink(string $view,string $filter,string $type,string $search,int $page): string {
     return (defined('GL_MANAGER_ROUTE')?'manager_operations.php':'admin_operations.php').'?'.http_build_query(['view'=>$view,'status'=>$filter,'type'=>$type,'q'=>$search,'page'=>$page]);
 }
-glOperatorHeader($isLeave?'Staff leave approvals':'Guest requests & complaints',$admin);
-$glAdminPage=$isLeave?'leave-requests':'guest-requests';require __DIR__.'/greenleaf_admin_shell.php';
+$opTitle=$isLeave?'Staff leave approvals':(['room_cleaning'=>'Housekeeping','maintenance'=>'Maintenance'][$type]??'Guest requests & complaints');
+glOperatorHeader($opTitle,$admin);
+$glAdminPage=$isLeave?'leave-requests':(['room_cleaning'=>'housekeeping','maintenance'=>'maintenance'][$type]??'guest-requests');require __DIR__.'/greenleaf_admin_shell.php';
 ?>
 <link rel="stylesheet" href="assets/hotel-operations.css">
-<div class="op-heading"><h1><?=$isLeave?'Staff leave approvals':'Guest requests &amp; complaints'?></h1><a class="btn muted" href="<?=h(glOperatorHome($admin))?>">Overview</a></div>
+<div class="op-heading"><h1><?=h($opTitle)?></h1><a class="btn muted" href="<?=h(glOperatorHome($admin))?>">Overview</a></div>
 <p><?=$isLeave?'Review applications, check scheduling conflicts and approve or reject each request.':'Oversee complaints, housekeeping, maintenance and guest assistance from one work queue.'?></p>
 <?php if($error):?><p class="alert error" role="alert"><?=h($error)?></p><?php endif;?>
 <?php if($ready):?>

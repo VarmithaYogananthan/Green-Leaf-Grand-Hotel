@@ -38,3 +38,83 @@
     .gl-nav-enhanced .gl-admin-nav{display:none}
     .gl-nav-enhanced .gl-admin-nav.gl-nav-open{display:block}
 }
+
+/* Property-management workspace. Original Green Leaf Grand maroon and cream palette. */
+body:has(.gl-admin-layout){background:#f6f4f1}
+body:has(.gl-admin-layout) .top{padding:12px max(18px,calc((100vw - 1440px)/2));border-bottom:1px solid #e7ddd3}
+body:has(.gl-admin-layout) .wrap{margin:20px auto 36px;width:min(1440px,96%)}
+.gl-admin-layout{grid-template-columns:228px minmax(0,1fr);gap:20px}
+.gl-admin-nav{background:#440101;padding:15px 10px;color:#fff;border-color:#440101;border-radius:12px;scrollbar-color:#8a4d4d #440101}
+.gl-nav-title{color:#fff;border-color:#ffffff2b;padding:9px 10px 16px;font-size:19px}
+.gl-nav-title small{color:#e5caca}
+.gl-admin-nav nav{display:block}
+.gl-nav-group{display:grid;gap:2px;margin:12px 0 16px}
+.gl-nav-group-label{color:#ddb9a9;font-size:11px;font-weight:700;letter-spacing:.065em;text-transform:uppercase;padding:0 10px 5px}
+.gl-admin-nav nav a{color:#f5e8e5;font-size:13px;padding:8px 10px;border-radius:6px;font-weight:500;border-left:3px solid transparent}
+.gl-admin-nav nav a.gl-active{background:#ffffff1f;border-left-color:#d8b875;color:#fff;font-weight:700}
+.gl-admin-nav nav a:hover{background:#ffffff19;color:#fff}
+.gl-admin-nav a:focus-visible{outline-color:#e2bb74}
+.gl-global-search{padding:12px 15px;margin:0 0 20px;border-radius:10px}
+.gl-global-search label{font-size:12px;color:#6d5d55}
+.gl-global-search input,.gl-global-search button{padding:8px 12px;font-size:14px}
+.desk-heading{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin:0 0 20px}
+.desk-heading h1{font-size:clamp(26px,3vw,34px);line-height:1.25;letter-spacing:-.035em;margin:3px 0 4px}
+.desk-heading p{margin:0;color:#6d655f;font-size:14px}
+.desk-heading .desk-eyebrow{font-size:12px;font-weight:650;color:#7b645b}
+.desk-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}
+.desk-kpi,.desk-card{background:white;border:1px solid #e6ddd4;border-radius:12px;min-width:0;box-shadow:0 3px 12px #3f170605}
+.desk-kpi{text-decoration:none;display:flex;flex-direction:column;color:#6c6059;padding:16px;gap:8px;font-size:13px}
+.desk-kpi:hover{border-color:#813a3a}
+.desk-kpi strong{font-size:31px;line-height:1.1;letter-spacing:-.035em;color:#440101;font-variant-numeric:tabular-nums}
+.desk-kpi strong small{font-size:14px;color:#80716a;font-weight:500}
+.desk-kpi span:first-child{font-weight:650;color:#42362f}
+.desk-kpi span:last-child{font-size:11px}
+.desk-overview-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-bottom:16px}
+.desk-card{padding:19px;margin-bottom:16px}
+.desk-overview-grid .desk-card{margin:0}
+.desk-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.desk-card-head h2{font-size:17px;margin:0;letter-spacing:-.015em}
+.desk-card-head a{font-size:12px;font-weight:650;text-decoration:none}
+.desk-card-head a:hover{text-decoration:underline}
+.desk-rate{display:flex;gap:10px;align-items:baseline;margin:14px 0 10px}
+.desk-rate strong{font-size:38px;line-height:1;color:#440101;font-variant-numeric:tabular-nums}
+.desk-rate span{font-size:12px;color:#6c6059}
+.desk-progress{height:10px;border-radius:10px;background:#dcdacb;overflow:hidden}
+.desk-progress>div{height:100%;background:#6c1d26;border-radius:10px}
+.desk-inventory{display:grid;gap:8px;margin-top:20px}
+.desk-inventory>div{display:flex;align-items:center;gap:10px;font-size:13px;color:#6c6059}
+.desk-inventory strong{margin-left:auto;color:#322723;font-size:14px}
+.desk-dot{display:inline-block;width:9px;height:9px;flex:none;border-radius:50%;background:#b9b4af}
+.desk-dot.available{background:#d8cdbc}.desk-dot.reserved,.desk-dot.confirmed{background:#802d39}.desk-dot.held{background:#c49136}.desk-dot.checked_in{background:#50768d}.desk-dot.checkout_pending{background:#a66536}.desk-dot.completed{background:#8b8891}.desk-dot.inactive{background:#a8a29d}
+.desk-queue a{display:flex;align-items:center;gap:12px;text-decoration:none;color:#473a34;padding:12px 0;border-bottom:1px solid #eee8e2;font-size:14px}
+.desk-queue a:last-child{border-bottom:0}.desk-queue a:hover{color:#440101;text-decoration:underline}
+.desk-queue strong{margin-left:auto;font-size:18px;color:#440101;font-variant-numeric:tabular-nums}
+.desk-queue a>span:last-child{color:#87756a}
+.desk-empty{color:#766e68;padding:14px 0;margin:0;font-size:14px}
+.desk-table{font-size:13px;width:100%;border-collapse:collapse}
+.desk-table th{text-align:left;color:#766e68;background:#f8f6f3;font-size:11px;white-space:nowrap}
+.desk-table td,.desk-table th{padding:11px 10px;border-bottom:1px solid #eee8e2}
+.desk-pill{display:inline-block;border-radius:99px;background:#f1eae2;color:#6e5544;padding:3px 8px;font-size:11px;font-weight:650}
+.desk-pill.high{background:#fae9c6;color:#714708}.desk-pill.urgent{background:#f9e0df;color:#912c27}
+.desk-count{background:#f4ece5;border-radius:99px;padding:4px 11px;color:#440101;font-size:13px;font-weight:700}
+.desk-calendar-toolbar{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:14px;margin-bottom:18px}
+.desk-calendar-nav,.desk-calendar-toolbar form{display:flex;align-items:end;gap:8px;flex-wrap:wrap}
+.desk-calendar-toolbar form label{font-size:12px;margin:0}.desk-calendar-toolbar input{font-size:13px;padding:8px;min-width:120px}
+.desk-calendar-toolbar button,.desk-calendar-toolbar .btn{padding:9px 13px;font-size:13px}
+.desk-legend{display:flex;flex-wrap:wrap;gap:12px;margin:4px 0 16px;color:#6b5e57;font-size:11px}
+.desk-legend span{display:flex;gap:5px;align-items:center}
+.desk-calendar-scroll{overflow:auto;max-width:100%;border:1px solid #e6ddd4;border-radius:9px}
+.desk-calendar{width:100%;min-width:850px;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:12px;margin:0}
+.desk-calendar th,.desk-calendar td{border-bottom:1px solid #eee7df;border-right:1px solid #eee7df;padding:6px;vertical-align:middle;text-align:left}
+.desk-calendar th:first-child{width:122px;position:sticky;left:0;background:#fcfaf8;z-index:1}
+.desk-calendar thead th{background:#f5f0eb;text-align:center;padding:10px 5px}
+.desk-calendar th span,.desk-calendar th small{display:block;color:#73665e;font-size:10px;font-weight:500}.desk-calendar th strong{display:block;font-size:12px;color:#3d2a24}.desk-calendar th small{overflow-wrap:anywhere}
+.desk-calendar .desk-current-day{background:#fdf6e9}
+.desk-slot{display:block;border-radius:5px;padding:8px 7px;margin:2px 0;min-height:34px;text-decoration:none;overflow-wrap:anywhere;font-size:11px;line-height:1.4}
+.desk-slot strong,.desk-slot small{display:block}.desk-slot small{font-size:10px}
+.desk-slot.available{background:#f3efe9;color:#62594f}.desk-slot.inactive{background:#e4e1dd;color:#625d58}
+.desk-slot.confirmed{background:#f1dce0;color:#742534}.desk-slot.held{background:#faeccd;color:#764b0c}.desk-slot.checked_in{background:#dfeaf1;color:#315365}.desk-slot.checkout_pending{background:#f7e3d5;color:#783d17}.desk-slot.completed{background:#e7e4e9;color:#55505a}
+a.desk-slot:hover{outline:2px solid currentColor}
+@media(max-width:1100px){.desk-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){.gl-admin-layout{grid-template-columns:minmax(0,1fr)}.gl-admin-nav nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+@media(max-width:650px){.desk-overview-grid{grid-template-columns:1fr}.desk-card{padding:14px}.desk-kpi{padding:13px}.desk-kpi strong{font-size:26px}.desk-heading h1{font-size:26px}.desk-calendar-toolbar form{width:100%}.desk-calendar-toolbar form label{flex:1;min-width:110px}}

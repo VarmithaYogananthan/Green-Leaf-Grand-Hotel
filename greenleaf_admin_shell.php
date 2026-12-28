@@ -7,12 +7,16 @@ $glIsManager = $admin['role']==='manager';
 $glDashLink = $glIsDashboard ? '' : ($glIsManager?'manager_dashboard.php':'admin_dashboard.php');
 $glNav = [
     'gl-dashboard' => ['Overview', $glDashLink.'#gl-dashboard'],
+    'gl-calendar' => ['Reservation calendar', $glDashLink.'#gl-calendar'],
+    'gl-frontdesk' => ['Front desk', $glDashLink.'#gl-frontdesk'],
     'gl-rooms' => ['Rooms', $glDashLink.'#gl-rooms'],
     'gl-bookings' => ['Room bookings', $glDashLink.'#gl-bookings'],
     'gl-reception' => ['Reception booking', $glDashLink.'#gl-reception'],
     'staff-details' => ['Staff details', $glDashLink.'#staff-details'],
     'gl-payroll' => ['Working hours & salary', $glDashLink.'#gl-payroll'],
     'leave-requests' => ['Staff leave approvals', 'admin_operations.php?view=leave'],
+    'housekeeping' => ['Housekeeping', 'admin_operations.php?view=requests&type=room_cleaning'],
+    'maintenance' => ['Maintenance', 'admin_operations.php?view=requests&type=maintenance'],
     'guest-requests' => ['Guest requests & complaints', 'admin_operations.php?view=requests'],
     'shifts' => ['Shift management', 'staff_management.php'],
     'payment-records' => ['Customer payments', $glDashLink.'#payment-records'],
@@ -25,21 +29,32 @@ $glNav = [
     'search' => ['Search all records', 'greenleaf_admin_search.php'],
 ];
 if($glIsManager){
-    $glNav=array_intersect_key($glNav,array_flip(['gl-dashboard','gl-rooms','gl-bookings','gl-reception','leave-requests','guest-requests','shifts']));
+    $glNav=array_intersect_key($glNav,array_flip(['gl-dashboard','gl-calendar','gl-frontdesk','gl-rooms','gl-bookings','gl-reception','leave-requests','housekeeping','maintenance','guest-requests','shifts']));
     $glNav['leave-requests'][1]='manager_operations.php?view=leave';
     $glNav['guest-requests'][1]='manager_operations.php?view=requests';
     $glNav['shifts'][1]='manager_shifts.php';
+    $glNav['housekeeping'][1]='manager_operations.php?view=requests&type=room_cleaning';
+    $glNav['maintenance'][1]='manager_operations.php?view=requests&type=maintenance';
 }
+$glNavGroups = [
+    'Property' => ['gl-dashboard','gl-calendar','gl-frontdesk','gl-bookings','gl-reception','gl-rooms'],
+    'Hotel operations' => ['housekeeping','maintenance','guest-requests','gl-activities'],
+    'Team' => ['staff-details','shifts','leave-requests','gl-payroll'],
+    'Finance' => ['payment-records','gl-rates','gl-refunds','gl-reconciliation','gl-chargebacks'],
+    'System' => ['gl-notifications','search'],
+];
 ?>
-<link rel="stylesheet" href="greenleaf_admin_pro.css?v=2">
+<link rel="stylesheet" href="greenleaf_admin_pro.css?v=3">
 <div class="gl-admin-layout">
 <button type="button" id="gl-nav-toggle" class="gl-nav-toggle" aria-expanded="false" aria-controls="gl-admin-nav">☰ <?=$glIsManager?'Manager':'Admin'?> menu</button>
 <aside class="gl-admin-nav" id="gl-admin-nav" aria-label="<?=$glIsManager?'Manager':'Admin'?> navigation">
     <div class="gl-nav-title">Green Leaf Grand<small><?=$glIsManager?'Hotel operations':'Administration'?></small></div>
     <nav>
-        <?php foreach ($glNav as $glKey => [$glLabel, $glHref]): $glActive=$glKey===($glIsDashboard?'gl-dashboard':$glAdminPage); ?>
+        <?php foreach($glNavGroups as $group=>$keys): $visible=array_intersect($keys,array_keys($glNav));if(!$visible)continue;?>
+        <div class="gl-nav-group"><span class="gl-nav-group-label"><?=h($group)?></span>
+        <?php foreach ($visible as $glKey): [$glLabel,$glHref]=$glNav[$glKey];$glActive=$glKey===($glIsDashboard?'gl-dashboard':$glAdminPage); ?>
             <a href="<?=h($glHref)?>" data-gl-nav="<?=h($glKey)?>"<?=$glActive?' class="gl-active" aria-current="page"':''?>><?=h($glLabel)?></a>
-        <?php endforeach; ?>
+        <?php endforeach; ?></div><?php endforeach;?>
     </nav>
 </aside>
 <div class="gl-admin-content<?=$glIsDashboard?' gl-dashboard-views':''?>">
