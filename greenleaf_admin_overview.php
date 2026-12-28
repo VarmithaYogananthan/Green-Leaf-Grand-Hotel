@@ -96,7 +96,7 @@ try {
     <div class="table-scroll"><table class="gl-overview-table"><thead><tr><th>Date / time</th><th>Booking / guest</th><th>Method</th><th>Amount</th><th>Status</th><th>Reference</th></tr></thead><tbody>
     <?php foreach ($glPayments as $glP): ?>
         <tr><td><?=h(hotelLocalTime($glP['paid_at']??$glP['created_at']))?></td>
-            <td><a href="booking_details.php?id=<?=(int)$glP['booking_id']?>"><?=h((string)$glP['booking_reference'])?></a><br><?=h((string)$glP['guest_name'])?> · Room <?=h((string)$glP['room_number'])?></td>
+            <td><a href="admin_booking_details.php?id=<?=(int)$glP['booking_id']?>"><?=h((string)$glP['booking_reference'])?></a><br><?=h((string)$glP['guest_name'])?> · Room <?=h((string)$glP['room_number'])?></td>
             <td><?=h(ucwords(str_replace('_',' ',(string)$glP['method'])))?><br><small><?=h((string)$glP['phase'])?></small></td>
             <td><?=money($glP['amount'])?></td><td><span class="gl-status <?= $glP['status']==='paid'?'paid':($glP['status']==='failed'?'failed':'') ?>"><?=h(ucwords(str_replace('_',' ',(string)$glP['status'])))?></span></td>
             <td><?=h((string)($glP['provider_payment_id']??$glP['order_reference']??'—'))?></td></tr>
@@ -110,7 +110,7 @@ try {
     <div class="table-scroll"><table class="gl-overview-table"><thead><tr><th>Date / time</th><th>Booking / guest</th><th>Method</th><th>Amount</th><th>Status</th><th>Reference</th></tr></thead><tbody>
     <?php foreach ($glDemoPayments as $glP): ?>
         <tr><td><?=h(hotelLocalTime($glP['created_at']))?></td>
-            <td><a href="booking_details.php?id=<?=(int)$glP['booking_id']?>"><?=h((string)$glP['booking_reference'])?></a><br><?=h((string)$glP['guest_name'])?> · Room <?=h((string)$glP['room_number'])?></td>
+            <td><a href="admin_booking_details.php?id=<?=(int)$glP['booking_id']?>"><?=h((string)$glP['booking_reference'])?></a><br><?=h((string)$glP['guest_name'])?> · Room <?=h((string)$glP['room_number'])?></td>
             <td><?=h((string)$glP['method'])?><br><small><?=h((string)$glP['phase'])?></small></td>
             <td><?=money($glP['amount'])?></td><td><span class="gl-status <?=$glP['refunded_at']?'':'paid'?>"><?=$glP['refunded_at']?'Demo refunded':'Demo paid'?></span></td>
             <td><?=h((string)$glP['reference'])?></td></tr>

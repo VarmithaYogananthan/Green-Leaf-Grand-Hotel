@@ -19,11 +19,7 @@ uiHeader('Book room');
 <form method="get"><input type="hidden" name="id" value="<?=$id?>"><div class="fields"><label>Check-in<input type="date" name="check_in" value="<?=h($start)?>" required></label><label>Check-out<input type="date" name="check_out" value="<?=h($end)?>" required></label></div><button>Check availability</button></form>
 <?php if($error):?><p class="alert error"><?=h($error)?></p><?php elseif($own):?><p class="alert">You already have a hold for these dates.</p><a class="btn" href="payment.php?id=<?=$own?>">Resume your booking</a><?php elseif(!$available):?><p class="alert error">Not available for these dates. Choose other dates or a different room.</p><?php else:?>
 <p class="alert success"><strong>Available</strong> · <?=h($start.' to '.$end)?></p>
-<?php if(($user['role']??'')==='admin'):?>
-<p>Sign in with a customer account to reserve this room. Your current admin session will be signed out if you continue. Your room and dates will be kept.</p>
-<form method="post" action="logout.php"><?=csrfInput()?><input type="hidden" name="switch_room_id" value="<?=$id?>"><input type="hidden" name="check_in" value="<?=h($start)?>"><input type="hidden" name="check_out" value="<?=h($end)?>"><button>Continue to customer login</button></form>
-<p class="small">To keep the admin session open, use a private browser window for customer bookings.</p>
-<?php elseif($user):?><a class="btn" href="booking.php?room_id=<?=$id?><?=h($suffix)?>">Continue to booking</a>
+<?php if($user):?><a class="btn" href="booking.php?room_id=<?=$id?><?=h($suffix)?>">Continue to booking</a>
 <?php else:?><a class="btn" href="login.php?room_id=<?=$id?><?=h($suffix)?>">Sign in to book</a><?php endif;?>
 <?php endif;?><p><a href="rooms.php?<?=h(http_build_query(['check_in'=>$start,'check_out'=>$end]))?>">Back to rooms</a></p></section>
 <?php uiFooter();?>

@@ -14,8 +14,10 @@ if ($alreadySignedIn = guest()) {
     redirect(postLoginDestination($alreadySignedIn));
 }
 
-$staffOtp = ($_SESSION['otp_portal'] ?? '') === 'admin';
+$staffOtp = defined('GL_ADMIN_SESSION')&&GL_ADMIN_SESSION;
 $loginPage = $staffOtp ? 'admin_login.php' : 'login.php';
+$otpPage = $staffOtp ? 'admin_verify_otp.php' : 'verify_otp.php';
+if(($_SESSION['otp_portal']??'')!==($staffOtp?'admin':'customer')){unset($_SESSION['otp_user_id'],$_SESSION['otp_portal'],$_SESSION['gl_otp_id']);redirect($loginPage);}
 $userId = (int) ($_SESSION['otp_user_id'] ?? 0);
 if ($userId < 1) {
     redirect($loginPage);
@@ -28,7 +30,7 @@ $success = '';
 $stmt = $pdo->prepare('SELECT id, email, role FROM hms_users WHERE id = ? LIMIT 1');
 $stmt->execute([$userId]);
 $user = $stmt->fetch();
-if (!$user) {
+if (!$user || $user['role']!==($staffOtp?'admin':'customer')) {
     unset($_SESSION['otp_user_id'], $_SESSION['otp_portal'], $_SESSION['gl_otp_id']);
     redirect($loginPage);
 }
@@ -101,7 +103,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if (!$verifiedUser) {
                         throw new RuntimeException('Customer account no longer exists.');
                     }
-                    $expectedRole = (($_SESSION['otp_portal'] ?? 'customer') === 'admin') ? 'admin' : 'customer';
+                    $expectedRole = $staffOtp ? 'admin' : 'customer';
                     if ($verifiedUser['role'] !== $expectedRole) {
                         throw new RuntimeException('Login portal role mismatch.');
                     }
@@ -355,7 +357,7 @@ uiHeader('Verify OTP', $staffOtp);
             <div class="alert success" role="status"><?= h($success) ?></div>
         <?php endif; ?>
 
-        <form method="post" id="glOtpVerifyForm" action="verify_otp.php">
+        <form method="post" id="glOtpVerifyForm" action="<?=h($otpPage)?>">
             <?= csrfInput() ?>
             <input type="hidden" name="action" value="verify">
             <input type="hidden" name="code" id="glOtpCombined" value="">
@@ -383,7 +385,7 @@ uiHeader('Verify OTP', $staffOtp);
             <button type="submit" class="gl-otp-verify">VERIFY OTP</button>
         </form>
 
-        <form method="post" action="verify_otp.php" id="glOtpResendForm">
+        <form method="post" action="<?=h($otpPage)?>" id="glOtpResendForm">
             <?= csrfInput() ?>
             <input type="hidden" name="action" value="resend">
             <button class="gl-otp-resend" type="submit" id="glOtpResend"

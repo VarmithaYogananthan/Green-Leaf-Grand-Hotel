@@ -10,9 +10,22 @@ if (PHP_SAPI !== 'cli') {
 if (PHP_SAPI !== 'cli') {
     ini_set('session.use_strict_mode', '1');
     ini_set('session.use_only_cookies', '1');
-    session_name('greenleaf_hms');
+    $portalScope=defined('GL_ADMIN_SESSION')&&GL_ADMIN_SESSION?'admin':'public';
+    session_name($portalScope==='admin'?'greenleaf_admin':'greenleaf_hms');
     session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off','httponly'=>true,'samesite'=>'Lax']);
     if (session_status() !== PHP_SESSION_ACTIVE) session_start();
+    // Never attach a session ID from the other portal, even if a cookie is manually copied.
+    $storedScope=$_SESSION['gl_portal_scope']??null;
+    if(($storedScope!==null && $storedScope!==$portalScope)
+        || ($storedScope===null && (($portalScope==='public' && ($_SESSION['role']??'')==='admin') || ($portalScope==='admin'&&isset($_SESSION['user_id']))))) {
+        session_write_close();
+        unset($_COOKIE[session_name()]);
+        session_id('');
+        session_start();
+        $_SESSION=[];
+        session_regenerate_id(true);
+    }
+    $_SESSION['gl_portal_scope']=$portalScope;
 }
 // Web: one directory above DOCUMENT_ROOT. CLI: set HOTEL_CONFIG_PATH explicitly,
 // or search two possible ancestor locations without ever using public defaults.

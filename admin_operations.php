@@ -1,9 +1,12 @@
 <?php
 declare(strict_types=1);
+if(!defined('GL_MANAGER_ROUTE'))define('GL_ADMIN_SESSION',true);
+
 require __DIR__.'/config.php';
 require_once __DIR__.'/greenleaf_operations.php';
 require_once __DIR__.'/greenleaf_manager.php';
 $admin=requireHotelOperator();$manager=$admin['role']==='manager';$uid=(int)$admin['id'];
+$operationsPage=$manager?'manager_operations.php':'admin_operations.php';$shiftsPage=$manager?'manager_shifts.php':'staff_management.php';
 header('Cache-Control: no-store, private');
 $view=($_GET['view']??'requests')==='leave'?'leave':'requests';$isLeave=$view==='leave';
 $types=glOpTypes();$leaveTypes=glOpLeaveTypes();
@@ -25,7 +28,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             glOpDecideLeave($pdo,$uid,$id,$decision,$_POST['note']??'');
         }else{glOpAdminUpdate($pdo,$uid,$id,$_POST);}
         flash('Hotel operations record updated.','success');
-        redirect('admin_operations.php?view='.$view.'&status=all&id='.$id);
+        redirect($operationsPage.'?view='.$view.'&status=all&id='.$id);
     }catch(Throwable $e){$error=glOpError($e);}
 }
 try{
@@ -64,7 +67,7 @@ try{
     }
 }catch(Throwable $e){$ready=false;$error=glOpError($e);}
 function glOpPageLink(string $view,string $filter,string $type,string $search,int $page): string {
-    return 'admin_operations.php?'.http_build_query(['view'=>$view,'status'=>$filter,'type'=>$type,'q'=>$search,'page'=>$page]);
+    return (defined('GL_MANAGER_ROUTE')?'manager_operations.php':'admin_operations.php').'?'.http_build_query(['view'=>$view,'status'=>$filter,'type'=>$type,'q'=>$search,'page'=>$page]);
 }
 glOperatorHeader($isLeave?'Staff leave approvals':'Guest requests & complaints',$admin);
 $glAdminPage=$isLeave?'leave-requests':'guest-requests';require __DIR__.'/greenleaf_admin_shell.php';
@@ -75,16 +78,16 @@ $glAdminPage=$isLeave?'leave-requests':'guest-requests';require __DIR__.'/greenl
 <?php if($error):?><p class="alert error" role="alert"><?=h($error)?></p><?php endif;?>
 <?php if($ready):?>
 <div class="gl-metrics gl-overview-cards">
-<a class="gl-metric" href="admin_operations.php?view=leave"><small>Pending leave</small><strong><?=$metrics['leave']?></strong></a>
-<a class="gl-metric" href="admin_operations.php?view=requests&amp;type=complaint"><small>Open complaints</small><strong><?=$metrics['complaints']?></strong></a>
-<a class="gl-metric" href="admin_operations.php?view=requests&amp;type=room_cleaning"><small>Open cleaning jobs</small><strong><?=$metrics['housekeeping']?></strong></a>
-<a class="gl-metric" href="admin_operations.php?view=requests"><small>Open service jobs</small><strong><?=$metrics['services']?></strong></a>
+<a class="gl-metric" href="<?=h($operationsPage)?>?view=leave"><small>Pending leave</small><strong><?=$metrics['leave']?></strong></a>
+<a class="gl-metric" href="<?=h($operationsPage)?>?view=requests&amp;type=complaint"><small>Open complaints</small><strong><?=$metrics['complaints']?></strong></a>
+<a class="gl-metric" href="<?=h($operationsPage)?>?view=requests&amp;type=room_cleaning"><small>Open cleaning jobs</small><strong><?=$metrics['housekeeping']?></strong></a>
+<a class="gl-metric" href="<?=h($operationsPage)?>?view=requests"><small>Open service jobs</small><strong><?=$metrics['services']?></strong></a>
 </div>
 <form class="panel op-filters" method="get"><input type="hidden" name="view" value="<?=h($view)?>">
 <label>Search<input type="search" name="q" value="<?=h($search)?>" maxlength="120" placeholder="<?=$isLeave?'Staff name, ID, date, reason…':'Request ID, guest, room, booking, staff…'?>"></label>
 <label>Status<select name="status"><?php foreach(array_merge(['open','all'],$states) as $s):?><option value="<?=h($s)?>" <?=$s===$filter?'selected':''?>><?=h($s==='open'?'Open / awaiting action':glOpLabel($s))?></option><?php endforeach;?></select></label>
 <?php if(!$isLeave):?><label>Type<select name="type"><option value="all">All types</option><?php foreach($types as $k=>$v):?><option value="<?=h($k)?>" <?=$k===$type?'selected':''?>><?=h($v)?></option><?php endforeach;?></select></label><?php endif;?>
-<button>Search</button><a class="btn muted" href="admin_operations.php?view=<?=h($view)?>">Reset</a></form>
+<button>Search</button><a class="btn muted" href="<?=h($operationsPage)?>?view=<?=h($view)?>">Reset</a></form>
 <p><strong><?=$total?></strong> matching record<?=$total===1?'':'s'?><?=$record?' · Showing record #'.$record:''?></p>
 <?php if(!$rows):?><section class="panel"><p>No matching records.</p></section><?php endif;?>
 <?php foreach($rows as $r):?>
@@ -97,14 +100,14 @@ $glAdminPage=$isLeave?'leave-requests':'guest-requests';require __DIR__.'/greenl
 <?php if($r['decision_note']!==''):?><p><strong>Decision:</strong> <?=h($r['decision_note'])?></p><?php endif;?>
 <?php if($r['decided_at']):?><p class="op-meta">Updated <?=h(hotelLocalTime($r['decided_at']))?></p><?php endif;?>
 <?php if($r['status']==='pending'&&(!$manager||(int)$r['staff_id']!==$uid)):?>
-<?php if($r['shift_conflicts']||$r['active_work']):?><p class="alert"><?= (int)$r['shift_conflicts']?> scheduled shift(s) during leave · <?=(int)$r['active_work']?> open work assignment(s). Review staffing before approving. <a href="staff_management.php">Manage shifts</a> · <a href="admin_operations.php?view=requests&amp;q=<?=rawurlencode($r['staff_code'])?>">Review assigned jobs</a></p><?php endif;?>
+<?php if($r['shift_conflicts']||$r['active_work']):?><p class="alert"><?= (int)$r['shift_conflicts']?> scheduled shift(s) during leave · <?=(int)$r['active_work']?> open work assignment(s). Review staffing before approving. <a href="<?=h($shiftsPage)?>">Manage shifts</a> · <a href="<?=h($operationsPage)?>?view=requests&amp;q=<?=rawurlencode($r['staff_code'])?>">Review assigned jobs</a></p><?php endif;?>
 <form method="post"><?=csrfInput()?><input type="hidden" name="id" value="<?=(int)$r['id']?>">
 <label>Decision note (required for rejection)<textarea name="note" maxlength="1000" placeholder="Explain the decision to the staff member"></textarea></label>
 <div class="actions"><button name="action" value="approved">Approve leave</button><button class="muted" name="action" value="rejected">Reject leave</button></div></form>
 <?php endif;?>
 <?php else: $open=in_array($r['status'],['pending','assigned','in_progress'],true);$complaint=$r['request_type']==='complaint';$department=glOpDepartment($r['request_type']);$eligible=glOpEligible($r['request_type'],$r['booking_status']);?>
 <div class="op-heading"><h3>#<?=(int)$r['id']?> · <?=h($types[$r['request_type']])?></h3><div><span class="op-status <?=h($r['priority'])?>"><?=h(glOpLabel($r['priority']))?></span> <span class="op-status <?=h($r['status'])?>"><?=h(glOpLabel($r['status']))?></span></div></div>
-<p><strong><?=h($r['guest_name'])?> · Room <?=h($r['room_number'])?></strong> · <a href="<?=$manager?'manager_dashboard.php?booking='.(int)$r['booking_id'].'#gl-bookings':'booking_details.php?id='.(int)$r['booking_id']?>"><?=h($r['reference'])?></a> · <?=h(glOpLabel($r['booking_status']))?></p>
+<p><strong><?=h($r['guest_name'])?> · Room <?=h($r['room_number'])?></strong> · <a href="<?=$manager?'manager_dashboard.php?booking='.(int)$r['booking_id'].'#gl-bookings':'admin_booking_details.php?id='.(int)$r['booking_id']?>"><?=h($r['reference'])?></a> · <?=h(glOpLabel($r['booking_status']))?></p>
 <p class="op-meta">Submitted <?=h(hotelLocalTime($r['created_at']))?> · Updated <?=h(hotelLocalTime($r['updated_at']))?></p>
 <p class="op-description"><?=h($r['description'])?></p>
 <p><strong>Assigned to:</strong> <?=h($complaint?'Administration (private)':($r['full_name']?$r['full_name'].' · '.$r['staff_code']:'Not assigned'))?></p>

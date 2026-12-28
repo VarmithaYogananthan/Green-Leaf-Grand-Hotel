@@ -17,12 +17,12 @@ function glStaffLanding(PDO $pdo,int $staffId): string {
 }
 function requireHotelOperator(): array {
     global $pdo;
+    if(defined('GL_ADMIN_SESSION')&&GL_ADMIN_SESSION)return requireAdmin();
     $u=guest();
-    if($u&&$u['role']==='admin')return $u;
     $manager=glManagerCurrent($pdo);
     if($manager){glStaffHeaders();$GLOBALS['glManagerActor']=$manager;return $manager;}
     if($u||!empty($_SESSION['gl_staff_auth'])){http_response_code(403);exit('Administrator or authorized manager only.');}
-    redirect('admin_login.php');
+    redirect('login.php?portal=staff');
 }
 function glManagerActor(): ?array {return $GLOBALS['glManagerActor']??null;}
 function glOperatorHome(array $operator): string {return $operator['role']==='manager'?'manager_dashboard.php':'admin_dashboard.php';}

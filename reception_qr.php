@@ -1,4 +1,6 @@
-<?php require __DIR__.'/config.php';$admin=requireAdmin();$ref=trim((string)($_GET['ref']??''));$b=null;
+<?php
+const GL_ADMIN_SESSION = true;
+ require __DIR__.'/config.php';$admin=requireAdmin();$ref=trim((string)($_GET['ref']??''));$b=null;
 if($ref!==''){$q=$pdo->prepare('SELECT b.*,r.room_number FROM hms_bookings b JOIN hms_rooms r ON r.id=b.room_id WHERE b.reference=?');$q->execute([$ref]);$b=$q->fetch()?:null;}
 uiHeader('Reception reservation lookup');?>
 <?php $glAdminPage='gl-reception'; require __DIR__.'/greenleaf_admin_shell.php'; ?>

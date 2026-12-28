@@ -1,6 +1,7 @@
 <?php
 
 require __DIR__ . '/config.php';
+$staffRecovery = defined('GL_ADMIN_SESSION')&&GL_ADMIN_SESSION;
 
 $error = '';
 $success = false;
@@ -84,11 +85,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt = $pdo->prepare(
                 "SELECT id, email
                  FROM hms_users
-                 WHERE email = ?
+                 WHERE email = ? AND role = ?
                  LIMIT 1"
             );
 
-            $stmt->execute([$email]);
+            $stmt->execute([$email,$staffRecovery?'admin':'customer']);
 
             $user = $stmt->fetch();
 
@@ -162,7 +163,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     // CREATE RESET LINK
 
                     $link = baseUrl(
-                        'reset_password.php?token=' .
+                        ($staffRecovery?'admin_reset_password.php':'reset_password.php').'?token=' .
                         rawurlencode($token)
                     );
 
@@ -226,7 +227,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // PAGE HEADER
 
-$staffRecovery = ($_GET['staff'] ?? '') === '1';
 uiHeader('Forgot password', $staffRecovery);
 
 ?>

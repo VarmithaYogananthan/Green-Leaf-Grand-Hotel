@@ -15,9 +15,7 @@ require_once __DIR__.'/stay-guide.php';
 
 header('Cache-Control: no-store, private');
 $adminPortal = defined('HOTEL_ADMIN_LOGIN') && HOTEL_ADMIN_LOGIN;
-if (!$adminPortal && ($_GET['portal'] ?? '') === 'admin' && !isset($_GET['room_id']) && $_SERVER['REQUEST_METHOD'] === 'GET') {
-    redirect('admin_login.php');
-}
+// Administrator authentication only starts at admin_login.php, never via the public login.
 
 $roomId = $adminPortal ? 0 : (filter_var(
     $_GET['room_id'] ?? null,
@@ -288,7 +286,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             $waitSeconds=(int)$recent['remaining'];
                             if ($sameSession && $recent['usable'] && (int)$recent['id']===(int)($_SESSION['gl_otp_id']??0)) {
                                 $pdo->rollBack();
-                                redirect('verify_otp.php');
+                                redirect($adminPortal?'admin_verify_otp.php':'verify_otp.php');
                             }
                             if ($waitSeconds>0) {
                                 $pdo->rollBack();
@@ -446,7 +444,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                                     // Redirect to OTP page
 
-                                    redirect('verify_otp.php');
+                                    redirect($adminPortal?'admin_verify_otp.php':'verify_otp.php');
 
                                     exit;
 
@@ -941,7 +939,7 @@ uiHeader($adminPortal ? 'Administrator Login' : 'Guest Login', $adminPortal);
             <div class="login-links">
 
 
-                <a href="forgot_password.php<?= $adminPortal ? '?staff=1' : '' ?>">
+                <a href="<?= $adminPortal ? 'admin_forgot_password.php' : 'forgot_password.php' ?>">
 
                     Forgot Password?
 

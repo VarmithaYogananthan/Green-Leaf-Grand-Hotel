@@ -13,7 +13,7 @@ require __DIR__ . '/config.php';
 $error = '';
 
 $complete = false;
-$staffReset = false;
+$staffReset = defined('GL_ADMIN_SESSION')&&GL_ADMIN_SESSION;
 
 
 // GET RESET TOKEN
@@ -105,14 +105,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // LOCK AND VERIFY RESET TOKEN
 
             $stmt = $pdo->prepare(
-                "SELECT id, user_id
-                 FROM hms_password_resets
+                "SELECT p.id, p.user_id
+                 FROM hms_password_resets p JOIN hms_users u ON u.id=p.user_id
 
-                 WHERE token_hash = ?
+                 WHERE p.token_hash = ? AND u.role = ?
 
-                 AND used_at IS NULL
+                 AND p.used_at IS NULL
 
-                 AND expires_at > UTC_TIMESTAMP() AND created_at > UTC_TIMESTAMP() - INTERVAL 10 MINUTE
+                 AND p.expires_at > UTC_TIMESTAMP() AND p.created_at > UTC_TIMESTAMP() - INTERVAL 10 MINUTE
 
                  LIMIT 1
 
@@ -121,7 +121,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 
             $stmt->execute([
-                hash('sha256', $token)
+                hash('sha256', $token),$staffReset?'admin':'customer'
             ]);
 
 
@@ -241,22 +241,22 @@ if (
 ) {
 
     $stmt = $pdo->prepare(
-        "SELECT id
+        "SELECT p.id
 
-         FROM hms_password_resets
+         FROM hms_password_resets p JOIN hms_users u ON u.id=p.user_id
 
-         WHERE token_hash = ?
+         WHERE p.token_hash = ? AND u.role = ?
 
-         AND used_at IS NULL
+         AND p.used_at IS NULL
 
-         AND expires_at > UTC_TIMESTAMP() AND created_at > UTC_TIMESTAMP() - INTERVAL 10 MINUTE
+         AND p.expires_at > UTC_TIMESTAMP() AND p.created_at > UTC_TIMESTAMP() - INTERVAL 10 MINUTE
 
          LIMIT 1"
     );
 
 
     $stmt->execute([
-        hash('sha256', $token)
+        hash('sha256', $token),$staffReset?'admin':'customer'
     ]);
 
 
@@ -267,7 +267,7 @@ if (
 
 // PAGE HEADER
 
-uiHeader('Reset password', $complete && $staffReset);
+uiHeader('Reset password', $staffReset);
 
 ?>
 

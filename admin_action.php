@@ -1,4 +1,6 @@
 <?php
+if(!defined('GL_MANAGER_ROUTE'))define('GL_ADMIN_SESSION',true);
+
 require __DIR__.'/config.php';require_once __DIR__.'/greenleaf_manager.php';$admin=requireHotelOperator();verifyCsrf();$action=input('action',40);
 $operatorHome=glOperatorHome($admin);$manager=$admin['role']==='manager';
 if($manager&&!in_array($action,['room_add','room_toggle','staff_booking','checkin','cancel','prepare_checkout','complete_checkout'],true)){http_response_code(403);exit('Payment, account and financial actions require an administrator.');}

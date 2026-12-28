@@ -50,7 +50,8 @@ function guest(): ?array {
     }
     $q=$pdo->prepare('SELECT id,name,email,phone,role FROM hms_users WHERE id=?');
     $q->execute([$id]); $user=$q->fetch();
-    if (!$user || $user['role']!==$claims['role']) {
+    $expectedRole=defined('GL_ADMIN_SESSION')&&GL_ADMIN_SESSION?'admin':'customer';
+    if (!$user || $user['role']!==$claims['role'] || (PHP_SAPI!=='cli'&&$user['role']!==$expectedRole)) {
         unset($_SESSION['user_id'],$_SESSION['role'],$_SESSION['auth_jwt']);
         return null;
     }
@@ -70,7 +71,7 @@ function postLoginDestination(array $user): string {
     }
     return 'rooms.php';
 }
-function requireGuest(): array { $u=guest(); if (!$u) redirect('login.php'); return $u; }
+function requireGuest(): array { $u=guest(); if (!$u) redirect(defined('GL_ADMIN_SESSION')&&GL_ADMIN_SESSION?'admin_login.php':'login.php'); return $u; }
 function requireCustomer(): array { $u=requireGuest(); if ($u['role']!=='customer') errorPage('Customer account required','Please sign in with a customer account.',403); return $u; }
 function requireAdmin(): array { $u=guest(); if (!$u) redirect('admin_login.php'); if ($u['role']!=='admin') { http_response_code(403); exit('Admin only.'); } return $u; }
 function flash(string $text, string $kind='info'): void { $_SESSION['flash']=['text'=>$text,'kind'=>$kind]; }
@@ -78,8 +79,8 @@ function showFlash(): void { if (!empty($_SESSION['flash'])) { $f=$_SESSION['fla
 function uiHeader(string $title, bool $adminAuth=false): void {
     $user = guest();
     $name = h((string)cfg('hotel_name', 'Green Leaf Grand'));
-    if ($adminAuth) {
-        echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>'.h($title).' | '.$name.'</title><link rel="stylesheet" href="assets/hotel.css?v=3"></head><body><header class="top"><a class="brand" href="admin_login.php"><img src="image/GreenLeafGrandlogo.png" alt="">'.$name.'</a><span>Administration</span></header><main class="wrap">';
+    if ($adminAuth || (defined('GL_ADMIN_SESSION')&&GL_ADMIN_SESSION)) {
+        echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>'.h($title).' | '.$name.'</title><link rel="stylesheet" href="assets/hotel.css?v=3"></head><body><header class="top"><a class="brand" href="'.($user?'admin_dashboard.php':'admin_login.php').'"><img src="image/GreenLeafGrandlogo.png" alt="">'.$name.'</a><nav aria-label="Administrator navigation">'.($user?'<a href="admin_dashboard.php">Admin dashboard</a><form method="post" action="admin_logout.php">'.csrfInput().'<button class="link" type="submit">Logout</button></form>':'<span>Administration</span>').'</nav></header><main class="wrap">';
         showFlash();
         return;
     }
@@ -87,14 +88,14 @@ function uiHeader(string $title, bool $adminAuth=false): void {
     if (!$user) {
         echo '<a href="login.php">Login</a>';
     } else {
-        if ($user['role'] === 'admin') echo '<a href="admin_dashboard.php">Admin dashboard</a>';
-        else echo '<a href="mybooking.php">My Bookings</a><a href="guest_requests.php">Guest services</a>';
+        echo '<a href="mybooking.php">My Bookings</a><a href="guest_requests.php">Guest services</a>';
         echo '<form method="post" action="logout.php">'.csrfInput().'<button class="link" type="submit">Logout</button></form>';
     }
     echo '</nav></header><main class="wrap">';
     showFlash();
 }
 function uiFooter(): void {
+    if(defined('GL_ADMIN_SESSION')&&GL_ADMIN_SESSION){echo '</main><footer class="hotel-footer"><p class="hotel-copyright">Green Leaf Grand · Administration</p></footer></body></html>';return;}
     echo '</main><footer class="hotel-footer"><div class="hotel-footer-content">'
        .'<div class="hotel-footer-grid">'
        .'<div class="hotel-footer-col"><h3>Green Leaf Grand</h3><p>No. 25, Hospital Road,<br>Jaffna 40000, Sri Lanka</p><p>Open 24/7</p></div>'
@@ -103,7 +104,7 @@ function uiFooter(): void {
        .'</div><p class="hotel-copyright">&copy; '.date('Y').' Green Leaf Grand. All rights reserved.</p>'
        .'</div></footer></body></html>';
 }
-function errorPage(string $title, string $message, int $status=400): never {http_response_code($status); uiHeader($title); echo '<section class="panel"><h1>'.h($title).'</h1><p>'.h($message).'</p><a class="btn" href="rooms.php">Back to rooms</a></section>';uiFooter();exit;}
+function errorPage(string $title, string $message, int $status=400): never {http_response_code($status); uiHeader($title); echo '<section class="panel"><h1>'.h($title).'</h1><p>'.h($message).'</p><a class="btn" href="'.(defined('GL_ADMIN_SESSION')&&GL_ADMIN_SESSION?'admin_dashboard.php':'rooms.php').'">'.(defined('GL_ADMIN_SESSION')&&GL_ADMIN_SESSION?'Back to dashboard':'Back to rooms').'</a></section>';uiFooter();exit;}
 function input(string $key,int $max=255): string { return substr(trim((string)($_POST[$key]??'')),0,$max); }
 function audit(int $adminId, ?int $bookingId, string $action, string $detail=''): void {
     global $pdo;

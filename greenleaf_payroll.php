@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+const GL_ADMIN_SESSION = true;
 require __DIR__.'/config.php';$admin=requireAdmin();require_once __DIR__.'/greenleaf_hr.php';
 $error='';$staff=[];$selected=null;$profile=[];$attendance=[];$payRows=[];
 try {

@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+const GL_ADMIN_SESSION = true;
 require __DIR__.'/config.php';
 $admin=requireAdmin();
 require_once __DIR__.'/greenleaf_manager.php';
@@ -74,7 +75,7 @@ $glAdminPage='staff-details';require __DIR__.'/greenleaf_admin_shell.php';
     <p>Manager access: <strong><?=$managerAccess?'Enabled':'Not enabled'?></strong></p>
     <form method="post" action="staff_access.php?staff_id=<?=$id?>" onsubmit="return confirm('Change manager operations permissions for this staff member?')"><?=csrfInput()?><button name="action" value="<?=$managerAccess?'revoke_manager':'grant_manager'?>"><?=$managerAccess?'Revoke manager access':'Grant manager access'?></button></form></div>
     <?php endif;?>
-    <p><a href="login.php?portal=staff" target="_blank" rel="noopener">Open staff login</a> · Use a private browser window to test while remaining signed in as admin.</p>
+    <p>Share the staff ID and temporary password privately. Staff sign in through their own login page; the administrator session remains separate.</p>
 </section>
 <?php endif;?>
 </div></div><script src="greenleaf_admin_tools.js?v=2" defer></script>
