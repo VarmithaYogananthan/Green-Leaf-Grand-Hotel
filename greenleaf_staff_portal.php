@@ -161,10 +161,12 @@ function glStaffClock(PDO $pdo,array $staff,string $action): string {
     }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
 }
 function glStaffPortalHeader(string $title,bool $signedIn=false): void {
-    echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>'.h($title).' | Green Leaf Grand</title><link rel="stylesheet" href="assets/hotel.css?v=3"><link rel="stylesheet" href="assets/staff-portal.css"></head><body><header class="top"><a class="brand" href="'.($signedIn?'staff_dashboard.php':'staff_login.php').'"><img src="image/GreenLeafGrandlogo.png" alt="">Green Leaf Grand</a><nav aria-label="Staff portal navigation">';
+    $GLOBALS['gl_ui_portal']='staff';
+    $name=h(glProperty()['name']);
+    echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#440101"><title>'.h($title).' | '.$name.'</title><link rel="stylesheet" href="assets/hotel.css?v=4"><link rel="stylesheet" href="assets/product.css?v=1"><link rel="stylesheet" href="assets/staff-portal.css?v=2"></head><body class="gl-portal-staff"><a class="gl-skip" href="#main-content">Skip to content</a><header class="top"><a class="brand" href="'.($signedIn?'staff_dashboard.php':'staff_login.php').'"><img src="image/GreenLeafGrandlogo.png" alt=""><span>'.$name.'<small>Staff workspace</small></span></a><nav aria-label="Staff portal navigation">';
     if($signedIn && function_exists('glManagerCurrent') && glManagerCurrent($GLOBALS['pdo']))echo '<a href="manager_dashboard.php">Manager dashboard</a>';
     if($signedIn)echo '<a href="staff_dashboard.php">My staff profile</a><a href="staff_password.php">Change password</a><form method="post" action="staff_logout.php">'.csrfInput().'<button class="link">Logout</button></form>';
     else echo '<a href="index.php">Hotel website</a>';
-    echo '</nav></header><main class="wrap staff-wrap">';
+    echo '</nav></header><main id="main-content" class="wrap staff-wrap">';
     showFlash();
 }

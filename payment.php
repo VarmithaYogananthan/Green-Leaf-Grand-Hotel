@@ -14,14 +14,14 @@ if (localDemoEnabled()) $gatewayReady=false;
 $demoEnabled=localDemoEnabled() && ($held || $ledger['rows']) && guest()['role']==='customer';
 if ($ledger['rows'] && !$demoEnabled) errorPage('Demo reservation','Only the customer can pay this demo balance on localhost.',403);
 $methods=[
-    'visa'=>['Visa','#440101','card','DEMO •••• 4242'],
+    'visa'=>['Visa','#17396f','card','DEMO •••• 4242'],
     'mastercard'=>['Mastercard','#e0b65f','card','DEMO •••• 5555'],
-    'amex'=>['Amex','#6b2426','card','DEMO •••• 1005'],
-    'discover'=>['Discover','#74402b','card','DEMO •••• 6011'],
-    'jcb'=>['JCB','#5a2026','card','DEMO •••• 3528'],
-    'unionpay'=>['UnionPay','#72243c','card','DEMO •••• 6200'],
-    'diners'=>['Diners Club','#5d3033','card','DEMO •••• 3000'],
-    'maestro'=>['Maestro','#773b4c','card','DEMO •••• 6759'],
+    'amex'=>['Amex','#235e87','card','DEMO •••• 1005'],
+    'discover'=>['Discover','#ab4a21','card','DEMO •••• 6011'],
+    'jcb'=>['JCB','#176448','card','DEMO •••• 3528'],
+    'unionpay'=>['UnionPay','#922b3d','card','DEMO •••• 6200'],
+    'diners'=>['Diners Club','#415c70','card','DEMO •••• 3000'],
+    'maestro'=>['Maestro','#65368b','card','DEMO •••• 6759'],
     'online'=>['Online payment','#57242c','other','Demo wallet'],
     'bank'=>['Bank transfer','#440101','other','Demo bank payment']
 ];
@@ -73,7 +73,7 @@ if ($demoEnabled):
 .demo-pay fieldset{border:0;padding:0;margin:18px 0;min-width:0}
 .demo-pay legend{font-weight:bold;margin-bottom:9px}
 .methods{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:14px}
-.method{position:relative;color:white;padding:16px;min-height:130px;border-radius:15px;cursor:pointer;margin:0;display:flex;flex-direction:column;justify-content:space-between;background:radial-gradient(circle at 105% 0%,#ffffff32 0 32%,transparent 33%),linear-gradient(125deg,var(--tone),#280708);box-shadow:0 4px 10px #241c130e}
+.method{position:relative;color:white;padding:16px;min-height:130px;border-radius:15px;cursor:pointer;margin:0;display:flex;flex-direction:column;justify-content:space-between;background:radial-gradient(circle at 105% 0%,#ffffff32 0 32%,transparent 33%),linear-gradient(125deg,var(--tone),#181820);box-shadow:0 4px 10px #241c130e}
 .method:has(input[value="mastercard"]){color:#211900;background:radial-gradient(circle at 105% 0%,#ffffff52 0 32%,transparent 33%),linear-gradient(125deg,var(--tone),#f7d68b)}
 .method:has(input[value="mastercard"]) small{color:inherit}
 .method:has(input:checked){outline:3px solid var(--maroon);outline-offset:3px}

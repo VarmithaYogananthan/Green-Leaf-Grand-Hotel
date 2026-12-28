@@ -3,6 +3,9 @@ declare(strict_types=1);
 date_default_timezone_set('UTC');
 // Never show stack arguments (which can contain passwords, OTPs or reset links) in a web response.
 if (PHP_SAPI !== 'cli') {
+    header('X-Content-Type-Options: nosniff');
+    header('Referrer-Policy: strict-origin-when-cross-origin');
+    header('X-Frame-Options: DENY');
     ini_set('display_errors', '0');
     ini_set('log_errors', '1');
     ini_set('zend.exception_ignore_args', '1');
@@ -44,6 +47,15 @@ if (is_file($configFile)) {
         'db_name'=>getenv('HOTEL_DB_NAME'), 'db_user'=>getenv('HOTEL_DB_USER'),
         'db_pass'=>(string)getenv('HOTEL_DB_PASS'), 'jwt_secret'=>(string)getenv('HOTEL_JWT_SECRET'),
         'base_url'=>getenv('HOTEL_BASE_URL') ?: 'http://localhost:8080',
+        'hotel_name'=>getenv('HOTEL_NAME') ?: 'Green Leaf Grand',
+        'hotel_contact_address'=>(string)getenv('HOTEL_CONTACT_ADDRESS'),
+        'hotel_contact_location'=>(string)getenv('HOTEL_CONTACT_LOCATION'),
+        'hotel_contact_phone'=>(string)getenv('HOTEL_CONTACT_PHONE'),
+        'hotel_contact_landline'=>(string)getenv('HOTEL_CONTACT_LANDLINE'),
+        'hotel_contact_email'=>(string)getenv('HOTEL_CONTACT_EMAIL'),
+        'hotel_opening_hours'=>(string)getenv('HOTEL_OPENING_HOURS'),
+        'hotel_map_query'=>(string)getenv('HOTEL_MAP_QUERY'),
+        'local_payment_demo'=>getenv('HOTEL_LOCAL_PAYMENT_DEMO') === 'false'?false:null,
         'mail_host'=>(string)getenv('HOTEL_MAIL_HOST'), 'mail_port'=>(int)(getenv('HOTEL_MAIL_PORT') ?: 587),
         'mail_user'=>(string)getenv('HOTEL_MAIL_USER'), 'mail_pass'=>(string)getenv('HOTEL_MAIL_PASS'),
         'mail_from'=>(string)getenv('HOTEL_MAIL_FROM'),

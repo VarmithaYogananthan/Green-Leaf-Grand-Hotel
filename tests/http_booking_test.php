@@ -39,6 +39,10 @@ foreach (['login.php','signup.php','forgot_password.php','index.php'] as $path) 
     $page = request($path);
     verifyHttp($page['status'] === 200 && !str_contains($page['body'], 'admin_login.php') && !str_contains($page['body'], 'Admin Login'), 'Guest page exposes admin navigation: '.$path);
 }
+$home=request('index.php');
+verifyHttp(str_contains($home['body'],'action="rooms.php"') && str_contains($home['body'],'name="check_in"') && str_contains($home['body'],'name="check_out"') && str_contains($home['body'],'assets/product.css'),'guest homepage availability search');
+$contact=request('contact.php');
+verifyHttp($contact['status']===200 && !str_contains($contact['body'],'greenleafgrand@gmail.com') && !str_contains($contact['body'],'tel:+94771234567'),'default property does not publish invented contacts');
 verifyHttp(str_contains(request('login.php')['body'],'Staff / Manager'),'customer login has shared staff tab');
 verifyHttp(str_contains(request('login.php?portal=staff')['body'],'name="staff_code"'),'shared staff form');
 $staffPage = request('admin_login.php');
