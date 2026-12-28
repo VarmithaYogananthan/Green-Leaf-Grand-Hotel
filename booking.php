@@ -134,7 +134,7 @@ uiHeader('Book Room');
                         name="check_in"
                         min="<?= (new DateTimeImmutable('today',new DateTimeZone('Asia/Colombo')))->format('Y-m-d') ?>"
                         required
-                        value="<?= h($_POST['check_in'] ?? $previous['check_in'] ?? (is_string($_GET['check_in']??null)?$_GET['check_in']:'')) ?>"
+                        value="<?= h($_POST['check_in'] ?? (is_string($_GET['check_in']??null)?$_GET['check_in']:($previous['check_in']??''))) ?>"
                     >
                 </div>
 
@@ -146,7 +146,7 @@ uiHeader('Book Room');
                         name="check_out"
                         min="<?= (new DateTimeImmutable('tomorrow',new DateTimeZone('Asia/Colombo')))->format('Y-m-d') ?>"
                         required
-                        value="<?= h($_POST['check_out'] ?? $previous['check_out'] ?? (is_string($_GET['check_out']??null)?$_GET['check_out']:'')) ?>"
+                        value="<?= h($_POST['check_out'] ?? (is_string($_GET['check_out']??null)?$_GET['check_out']:($previous['check_out']??''))) ?>"
                     >
                 </div>
 
