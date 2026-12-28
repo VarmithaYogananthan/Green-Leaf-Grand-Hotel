@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const ids = ['gl-dashboard','gl-rooms','gl-bookings','gl-reception','staff-details','gl-payroll','payment-records','gl-activities','gl-rates','gl-refunds','gl-reconciliation','gl-chargebacks','gl-notifications'];
+const ids = ['gl-dashboard','gl-calendar','gl-frontdesk','gl-rooms','gl-bookings','gl-reception','staff-details','gl-payroll','payment-records','gl-activities','gl-rates','gl-refunds','gl-reconciliation','gl-chargebacks','gl-notifications'];
 function element(props = {}) {
   const classes = new Set(), attrs = new Map(), events = {};
   return {
@@ -48,4 +48,4 @@ mobile.matches=true;mobile.fire('change');assert.equal(toggle.getAttribute('aria
 toggle.fire('click');assert.equal(toggle.getAttribute('aria-expanded'),'true');
 click('gl-payroll');assert.equal(toggle.getAttribute('aria-expanded'),'false');assert.ok(toggle.focused);
 toggle.fire('click');document.fire('keydown',{key:'Escape'});assert.equal(toggle.getAttribute('aria-expanded'),'false');
-console.log('Admin navigation: all 13 views isolated; active links, history, legacy links and mobile menu passed.');
+console.log('Admin navigation: all 15 views isolated; active links, history, legacy links and mobile menu passed.');

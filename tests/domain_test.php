@@ -31,3 +31,18 @@ $b['status']='cancelled';$b['final_total']=0;
 $msg=reservationMessage($b,[],'cancelled',8000,0,8000);
 check(str_contains($msg,'Balance due: LKR 0.00') && str_contains($msg,'Refund pending: LKR 8,000.00'),'cancel notice');
 echo "Booking lifecycle tests passed\n";
+
+require dirname(__DIR__).'/greenleaf_frontdesk.php';
+$deskStart=new DateTimeImmutable('2027-02-27',new DateTimeZone('Asia/Colombo'));
+check(glDeskDate('2027-02-30',$deskStart)===$deskStart,'invalid calendar date falls back');
+check(glDeskDate(['x'],$deskStart)===$deskStart,'reject array date');
+$days=glDeskDays($deskStart);
+check(count($days)===7 && $days[2]==='2027-03-01','calendar crosses month');
+$grid=glDeskGrid([
+    ['room_id'=>1,'check_in'=>'2027-02-26','check_out'=>'2027-02-28'],
+    ['room_id'=>1,'check_in'=>'2027-02-28','check_out'=>'2027-03-02'],
+    ['room_id'=>3,'check_in'=>'2027-02-27','check_out'=>'2027-02-28'],
+],$days);
+check(count($grid[1]['2027-02-27'])===1 && count($grid[1]['2027-02-28'])===1 && empty($grid[1]['2027-03-02']),'checkout night excluded; consecutive stays visible');
+check(glDeskAvailability([['id'=>1,'is_active'=>1],['id'=>2,'is_active'=>1],['id'=>3,'is_active'=>0]],$grid,$days[0])===['active'=>2,'booked'=>1,'available'=>1,'disabled'=>1],'inactive rooms excluded from active inventory');
+echo "Front desk calendar domain tests passed\n";

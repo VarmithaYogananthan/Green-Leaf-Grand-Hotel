@@ -86,10 +86,14 @@ try {
     }
     $dashboard=request('admin_dashboard.php',null,$admin);
     verifyHttp($dashboard['status']===200 && str_contains($dashboard['body'],'gl-admin-nav') && str_contains($dashboard['body'],'gl-bookings') && str_contains($dashboard['body'],'gl-payroll') && !str_contains($dashboard['body'],'Payroll tables are unavailable'),'Admin Pro sidebar and salary dashboard');
-    foreach (['gl-dashboard','gl-rooms','gl-bookings','gl-reception','staff-details','gl-payroll','payment-records','gl-activities','gl-rates','gl-refunds','gl-reconciliation','gl-chargebacks','gl-notifications'] as $screen) {
+    foreach (['gl-dashboard','gl-calendar','gl-frontdesk','gl-rooms','gl-bookings','gl-reception','staff-details','gl-payroll','payment-records','gl-activities','gl-rates','gl-refunds','gl-reconciliation','gl-chargebacks','gl-notifications'] as $screen) {
         $pattern='~<section\b[^>]*class="[^"]*\bgl-screen\b[^"]*"[^>]*id="'.preg_quote($screen,'~').'"|<section\b[^>]*id="'.preg_quote($screen,'~').'"[^>]*class="[^"]*\bgl-screen\b[^"]*"~';
         verifyHttp(preg_match_all($pattern,$dashboard['body'])===1 && str_contains($dashboard['body'],'href="#'.$screen.'"'),'unique navigable admin screen: '.$screen);
     }
+    verifyHttp(str_contains($dashboard['body'],'Tonight&#039;s') || str_contains($dashboard['body'],"Tonight's room inventory"),'live inventory overview');
+    verifyHttp(str_contains($dashboard['body'],'Reservation calendar') && str_contains($dashboard['body'],'Priority work queue'),'PMS calendar and work queue');
+    verifyHttp(request('admin_dashboard.php?calendar_date%5B%5D=broken&room_search%5B%5D=broken',null,$admin)['status']===200,'malformed calendar filters safely ignored');
+    verifyHttp(request('admin_operations.php?view=requests&type=room_cleaning',null,$admin)['status']===200 && str_contains(request('admin_operations.php?view=requests&type=room_cleaning',null,$admin)['body'],'data-gl-nav="housekeeping" class="gl-active"'),'housekeeping route active');
     foreach (['staff_management.php'=>'shifts','greenleaf_admin_search.php'=>'search','greenleaf_staff_details.php'=>'staff-details','greenleaf_payroll.php'=>'gl-payroll','room-rates.php'=>'gl-rooms','reception_qr.php'=>'gl-reception'] as $path=>$screen) {
         $adminPage=request($path,null,$admin);
         verifyHttp($adminPage['status']===200 && str_contains($adminPage['body'],'data-gl-nav="'.$screen.'" class="gl-active" aria-current="page"') && str_contains($adminPage['body'],'href="admin_dashboard.php#gl-bookings"'),'sidebar persists on '.$path);
@@ -217,6 +221,7 @@ try {
         verifyHttp(request('mybooking.php',null,$portalSid)['location']==='login.php','staff cannot access customer bookings');
         verifyHttp(request($staffPortalPath,null,$portalSid)['location']==='admin_login.php','manager cannot reset logins');
         $managerPage=request('manager_dashboard.php',null,$portalSid);
+        verifyHttp(str_contains($managerPage['body'],'href="#gl-calendar"') && str_contains($managerPage['body'],'href="#gl-frontdesk"') && str_contains($managerPage['body'],'manager_operations.php?view=requests&amp;type=room_cleaning'),'manager gets role-scoped front desk and calendar');
         verifyHttp($managerPage['status']===200 && str_contains($managerPage['body'],'Room bookings') && str_contains($managerPage['body'],'Staff leave approvals') && !str_contains($managerPage['body'],'data-gl-nav="gl-payroll"') && !str_contains($managerPage['body'],'data-gl-nav="payment-records"'),'manager sidebar is scoped');
         foreach(['greenleaf_payroll.php','greenleaf_staff_details.php','greenleaf_admin_search.php?q=salary'] as $privatePath)verifyHttp(request($privatePath,null,$portalSid)['location']==='admin_login.php','financial and login pages are admin only');
         $managerCsrf=pageCsrf($managerPage);
@@ -466,6 +471,13 @@ try {
     $id=followBooking(request('booking_payment.php',['csrf'=>$csrf,'quoted_total'=>$quote],$sid));$ids[]=$id;
     verifyHttp(booking($id)['guest_phone']===customerPhone($testPhone),'international SMS destination saved');
     verifyHttp(count(bookingExtras($id))===2 && booking($id)['status']==='held','booking and activity snapshot stored');
+    $deskPage=request('admin_dashboard.php?calendar_date='.$in.'&room_search='.rawurlencode((string)$room['room_number']),null,$admin);
+    verifyHttp($deskPage['status']===200 && str_contains($deskPage['body'],'desk-slot held') && str_contains($deskPage['body'],'admin_dashboard.php?booking='.$id.'#gl-bookings'),'active hold displayed in week calendar and links to booking');
+    $deskFocused=request('admin_dashboard.php?booking='.$id,null,$admin);
+    verifyHttp($deskFocused['status']===200 && str_contains($deskFocused['body'],'Show recent bookings'),'calendar booking filter renders real booking');
+    $prefill=request('admin_dashboard.php?room='.$room['id'].'&arrival='.$in,null,$admin);
+    verifyHttp($prefill['status']===200 && str_contains($prefill['body'],'value="'.$room['id'].'" selected') && str_contains($prefill['body'],'name="check_in" required min="'.$in.'" value="'.$in.'"'),'calendar available slot preselects room and dates');
+
     verifyHttp(str_contains(request($roomLink,null,$other)['body'],'Not available for these dates'),'active hold blocks other guests');
     verifyHttp(str_contains(request($roomLink,null,$sid)['body'],'Resume your booking'),'hold owner can resume');
     verifyHttp(str_contains(request('booking.php',['room_id'=>$room['id'],'check_in'=>$in,'check_out'=>$out,'guests'=>1,'csrf'=>$otherCsrf],$other)['body'],'Room not available for these dates'),'server rejects occupied room');
