@@ -195,7 +195,7 @@ try {
         // and verify clock events appear in the administrator's attendance ledger.
         $staffPortalPath='staff_access.php?staff_id='.$sampleId;
         verifyHttp(request('staff_dashboard.php')['location']==='staff_login.php','staff dashboard requires separate session');
-        verifyHttp(request($staffPortalPath,null,$sid)['status']===403,'customer cannot manage staff credentials');
+        verifyHttp(request($staffPortalPath,null,$sid)['location']==='admin_login.php','customer cannot manage staff credentials');
         verifyHttp($sampleId===(int)$managerAccount['staff_id'],'full sample roster preserves manager identity');
         $staffLoginSid=bin2hex(random_bytes(24));$staffLoginCsrf=bin2hex(random_bytes(32));
         session_id($staffLoginSid);session_start();$_SESSION=['csrf'=>$staffLoginCsrf];session_write_close();
@@ -470,6 +470,9 @@ try {
     verifyHttp(str_contains(request($roomLink,null,$sid)['body'],'Resume your booking'),'hold owner can resume');
     verifyHttp(str_contains(request('booking.php',['room_id'=>$room['id'],'check_in'=>$in,'check_out'=>$out,'guests'=>1,'csrf'=>$otherCsrf],$other)['body'],'Room not available for these dates'),'server rejects occupied room');
     verifyHttp(request('booking_details.php?id='.$id,null,$other)['status']===403,'other guest cannot read reservation');
+    verifyHttp(request('admin_booking_details.php?id='.$id,null,$admin)['status']===200,'admin receipt is accessible only on separate administrative route');
+    verifyHttp(request('admin_booking_details.php?id='.$id,null,$sid)['location']==='admin_login.php','customer cannot open admin receipt');
+    verifyHttp(request('booking_details.php?id='.$id,null,$admin)['location']==='login.php','admin cookie does not open public receipt');
     $payments=request('payment.php?id='.$id,null,$sid);
     $path='payment.php?id='.$id;
     verifyHttp($payments['status']===200 && str_contains($payments['body'],'Normal payment at reception') && str_contains($payments['body'],'PayHere demo'),'payment choices');
