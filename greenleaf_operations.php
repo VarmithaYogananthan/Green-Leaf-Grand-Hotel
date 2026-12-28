@@ -52,6 +52,8 @@ function glOpDecideLeave(PDO $pdo,int $adminId,int $id,string $decision,mixed $n
     glOpTx($pdo,function()use($pdo,$adminId,$id,$decision,$note){
         $q=$pdo->prepare('SELECT staff_id FROM gl_staff_leave_requests WHERE id=?');$q->execute([$id]);$staffId=$q->fetchColumn();
         if(!$staffId)throw new DomainException('Leave request not found.');
+        $actor=$GLOBALS['glManagerActor']??null;
+        if($actor&&(int)$actor['id']===(int)$staffId)throw new DomainException('Managers cannot decide their own leave. Ask an administrator.');
         $s=glStaffLock($pdo,(int)$staffId);
         $q=$pdo->prepare('SELECT * FROM gl_staff_leave_requests WHERE id=? FOR UPDATE');$q->execute([$id]);$r=$q->fetch();
         if(!$r||$r['status']!=='pending')throw new DomainException('This leave request has already been decided.');
@@ -60,7 +62,7 @@ function glOpDecideLeave(PDO $pdo,int $adminId,int $id,string $decision,mixed $n
             $q=$pdo->prepare("SELECT COUNT(*) FROM gl_guest_requests WHERE assigned_staff_id=? AND status IN ('assigned','in_progress')");
             $q->execute([$staffId]);if($q->fetchColumn())throw new DomainException('Reassign or close this staff member’s active guest requests before approving leave for today.');
         }
-        $pdo->prepare('UPDATE gl_staff_leave_requests SET status=?,decision_note=?,decided_by=?,decided_at=UTC_TIMESTAMP() WHERE id=?')->execute([$decision,$note,$adminId,$id]);
+        $pdo->prepare('UPDATE gl_staff_leave_requests SET status=?,decision_note=?,decided_by=?,decision_role=?,decided_at=UTC_TIMESTAMP() WHERE id=?')->execute([$decision,$note,$adminId,$actor?'manager':'admin',$id]);
         audit($adminId,null,'staff_leave_'.$decision,'Leave #'.$id.'; staff #'.$staffId);
     });
 }
@@ -68,6 +70,7 @@ function glOpEligible(string $type,string $status): bool {
     return $type==='complaint'?in_array($status,['confirmed','checked_in','checkout_pending','completed','cancelled'],true):in_array($status,['checked_in','checkout_pending'],true);
 }
 function glOpEvent(PDO $pdo,int $id,string $who,int $actor,string $status,string $note=''): void {
+    if($who==='admin'&&!empty($GLOBALS['glManagerActor']))$who='manager';
     $pdo->prepare('INSERT INTO gl_guest_request_events(request_id,actor_role,actor_id,status,note) VALUES(?,?,?,?,?)')->execute([$id,$who,$actor,$status,$note]);
 }
 function glOpSubmit(PDO $pdo,int $customer,int $bookingId,mixed $type,mixed $description): int {

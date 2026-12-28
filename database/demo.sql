@@ -17,9 +17,9 @@ INSERT INTO hms_rooms(room_number,room_name,room_type,description,image_path,max
  ('302','Deluxe Room - 302','Deluxe Room','Deluxe Room on floor 3 for up to 2 guests.','deluxe-room.jpg',2,15000),
  ('303','Guest Room - 303','Guest Room','Guest Room on floor 3 for up to 2 guests.','guest-room.jpg',2,6000);
 UPDATE hms_services SET price=CASE code
- WHEN 'pool' THEN 1000 WHEN 'parking' THEN 500 WHEN 'spa' THEN 3500 WHEN 'gym' THEN 750
+ WHEN 'pool' THEN 1000 WHEN 'parking' THEN 0 WHEN 'spa' THEN 3500 WHEN 'gym' THEN 750
  WHEN 'breakfast' THEN 1000 WHEN 'lunch' THEN 1500 WHEN 'dinner' THEN 2000 END,
- billing_unit=CASE WHEN code='spa' THEN 'per_booking' ELSE 'per_night' END,is_active=1
+ billing_unit=CASE WHEN code IN ('spa','parking') THEN 'per_booking' ELSE 'per_night' END,is_active=1
  WHERE code IN ('pool','parking','spa','gym','breakfast','lunch','dinner');
 COMMIT;
 

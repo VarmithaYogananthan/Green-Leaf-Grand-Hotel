@@ -2,10 +2,10 @@
 declare(strict_types=1);
 require __DIR__.'/config.php';
 $admin=requireAdmin();
-require_once __DIR__.'/greenleaf_staff_portal.php';
+require_once __DIR__.'/greenleaf_manager.php';
 require_once __DIR__.'/greenleaf_sample_staff.php';
 glStaffHeaders();
-$id=max(0,(int)($_GET['staff_id']??0));$staff=null;$account=null;$error='';$temporary=null;$setupMessage='';
+$id=max(0,(int)($_GET['staff_id']??0));$staff=null;$account=null;$error='';$temporary=null;$setupMessage='';$managerAccess=false;
 try{
     // One-click local demo manager setup. Only an authenticated administrator can invoke it.
     if($_SERVER['REQUEST_METHOD']==='POST' && ($_POST['action']??'')==='setup_demo_manager'){
@@ -15,6 +15,7 @@ try{
         $find->execute(['GL-SAMPLE-001']);$id=(int)$find->fetchColumn();
         if(!$id)throw new DomainException('Demo manager profile could not be created.');
         $temporary=glStaffAccessReset($pdo,$id,(int)$admin['id'],true);
+        $acct=$pdo->prepare('SELECT enabled FROM gl_staff_accounts WHERE staff_id=?');$acct->execute([$id]);if((int)$acct->fetchColumn()===1)glManagerGrant($pdo,$id,(int)$admin['id'],true,true);
         $setupMessage=$temporary!==null?'Demo manager profile and login are ready.':'Demo manager already has an account. Existing profile and login were preserved.';
     }
     $q=$pdo->prepare('SELECT id,staff_code,full_name,job_title,employment_status FROM hms_staff WHERE id=?');
@@ -25,6 +26,11 @@ try{
         $action=$_POST['action']??'';
         if($action==='setup_demo_manager'){/* Completed above; do not reset the account again. */}
         elseif($action==='enable')$temporary=glStaffAccessReset($pdo,$id,(int)$admin['id']);
+        elseif(in_array($action,['grant_manager','revoke_manager'],true)){
+            glManagerGrant($pdo,$id,(int)$admin['id'],$action==='grant_manager');
+            flash($action==='grant_manager'?'Manager operations access enabled.':'Manager operations access revoked.','success');
+            redirect('staff_access.php?staff_id='.$id);
+        }
         elseif($action==='disable'){
             glStaffAccessDisable($pdo,$id,(int)$admin['id']);
             flash('Staff login disabled. Existing staff sessions are revoked.','success');
@@ -32,7 +38,7 @@ try{
         }else throw new DomainException('Unknown access action.');
     }
     $q=$pdo->prepare('SELECT enabled,must_change_password,updated_at FROM gl_staff_accounts WHERE staff_id=?');
-    $q->execute([$id]);$account=$q->fetch();
+    $q->execute([$id]);$account=$q->fetch();$managerAccess=glManagerEnabled($pdo,$id);
 }catch(Throwable $e){
     if(!($e instanceof DomainException))error_log('Staff access: '.$e->getMessage());
     $error=$e instanceof DomainException?$e->getMessage():'Staff login table is unavailable. Run greenleaf_setup_admin_pro.php.';
@@ -63,7 +69,12 @@ $glAdminPage='staff-details';require __DIR__.'/greenleaf_admin_shell.php';
     <?php if($account&&$account['enabled']):?>
         <form method="post" action="staff_access.php?staff_id=<?=$id?>" onsubmit="return confirm('Disable this staff member’s login?')"><?=csrfInput()?><input type="hidden" name="action" value="disable"><button class="muted">Disable staff login</button></form>
     <?php endif;?>
-    <p><a href="staff_login.php" target="_blank" rel="noopener">Open staff login</a> · Use a private browser window to test while remaining signed in as admin.</p>
+    <?php if($account&&$account['enabled']):?>
+    <div class="panel"><h3>Manager dashboard access</h3><p>Rooms, reservations, leave approvals, complaints and staff work only. Salary, payment processing and staff account access remain administrator-only. Management department is required.</p>
+    <p>Manager access: <strong><?=$managerAccess?'Enabled':'Not enabled'?></strong></p>
+    <form method="post" action="staff_access.php?staff_id=<?=$id?>" onsubmit="return confirm('Change manager operations permissions for this staff member?')"><?=csrfInput()?><button name="action" value="<?=$managerAccess?'revoke_manager':'grant_manager'?>"><?=$managerAccess?'Revoke manager access':'Grant manager access'?></button></form></div>
+    <?php endif;?>
+    <p><a href="login.php?portal=staff" target="_blank" rel="noopener">Open staff login</a> · Use a private browser window to test while remaining signed in as admin.</p>
 </section>
 <?php endif;?>
 </div></div><script src="greenleaf_admin_tools.js?v=2" defer></script>

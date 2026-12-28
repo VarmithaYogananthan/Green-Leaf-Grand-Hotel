@@ -7,7 +7,9 @@ declare(strict_types=1);
 // SHARED LOGIN WITH EMAIL OTP
 // ==========================================
 
+if(($_GET['portal']??'')==='staff' && !defined('HOTEL_ADMIN_LOGIN')){require __DIR__.'/staff_login.php';return;}
 require __DIR__ . '/config.php';
+require_once __DIR__.'/greenleaf_availability.php';
 require_once __DIR__.'/otp-status.php';
 require_once __DIR__.'/stay-guide.php';
 
@@ -37,12 +39,13 @@ if ($roomId > 0) {
     }
 
     $_SESSION['booking_return'] =
-        'bookroom.php?id=' . (int) $selectedRoom['id'];
+        'bookroom.php?id=' . (int) $selectedRoom['id'].glDateSuffix($_GET);
 }
 
 // 1. REDIRECT ALREADY LOGGED-IN CUSTOMER
 
 if ($existingUser = guest()) {
+    if($selectedRoom&&$existingUser['role']==='admin')redirect('bookroom.php?id='.$roomId.glDateSuffix($_GET));
     redirect(postLoginDestination($existingUser));
 }
 
@@ -61,7 +64,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!is_string($_POST['csrf'] ?? null) || !is_string($_SESSION['csrf'] ?? null)
         || $_SESSION['csrf'] === '' || !hash_equals($_SESSION['csrf'], $_POST['csrf'])) {
         $freshPage = $adminPortal ? 'admin_login.php' : 'login.php';
-        header('Location: '.$freshPage.'?expired=1'.($roomId ? '&room_id='.$roomId : ''), true, 303);
+        header('Location: '.$freshPage.'?expired=1'.($roomId ? '&room_id='.$roomId.glDateSuffix($_GET) : ''), true, 303);
         exit;
     }
     // CSRF protection
@@ -845,7 +848,8 @@ uiHeader($adminPortal ? 'Administrator Login' : 'Guest Login', $adminPortal);
         <?php endif; ?>
 
 
-        <h1><?= $adminPortal ? 'Administrator Login' : 'Welcome Back' ?></h1>
+        <?php if(!$adminPortal):?><div class="actions" style="margin-bottom:18px"><a class="btn" aria-current="page" href="login.php">Customer</a><a class="btn muted" href="login.php?portal=staff">Staff / Manager</a></div><?php endif;?>
+        <h1><?= $adminPortal ? 'Administrator Login' : 'Customer login' ?></h1>
 
 
         <p class="subtitle">
@@ -885,7 +889,7 @@ uiHeader($adminPortal ? 'Administrator Login' : 'Guest Login', $adminPortal);
         <!-- LOGIN FORM -->
 
         <form method="POST"
-            action="<?= $adminPortal ? 'admin_login.php' : ($selectedRoom ? 'login.php?room_id='.(int)$selectedRoom['id'] : 'login.php') ?>"
+            action="<?= $adminPortal ? 'admin_login.php' : ($selectedRoom ? h('login.php?room_id='.(int)$selectedRoom['id'].glDateSuffix($_GET)) : 'login.php') ?>"
             id="loginForm">
 
             <?= csrfInput() ?>

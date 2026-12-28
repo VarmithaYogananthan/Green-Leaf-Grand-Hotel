@@ -43,4 +43,21 @@ function glOperationsSchema(PDO $pdo): void {
         FOREIGN KEY(request_id) REFERENCES gl_guest_requests(id) ON DELETE CASCADE,
         INDEX gl_request_timeline(request_id,id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS gl_manager_access (
+        staff_id {$staff} NOT NULL PRIMARY KEY,enabled TINYINT(1) NOT NULL DEFAULT 1,changed_by BIGINT UNSIGNED NOT NULL,
+        changed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        FOREIGN KEY(staff_id) REFERENCES hms_staff(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS gl_manager_audit (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,staff_id {$staff} NOT NULL,booking_id BIGINT UNSIGNED NULL,
+        action VARCHAR(60) NOT NULL,detail VARCHAR(255) NOT NULL DEFAULT '',created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        INDEX gl_manager_audit_staff(staff_id,created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $q=$pdo->query("SHOW COLUMNS FROM gl_staff_leave_requests LIKE 'decision_role'");
+    if(!$q->fetch())$pdo->exec("ALTER TABLE gl_staff_leave_requests ADD decision_role ENUM('admin','manager') NULL");
+    $q=$pdo->query("SHOW COLUMNS FROM gl_guest_request_events LIKE 'actor_role'");
+    $actor=$q->fetch();
+    if(!str_contains((string)($actor['Type']??''),"'manager'"))$pdo->exec("ALTER TABLE gl_guest_request_events MODIFY actor_role ENUM('customer','admin','staff','manager') NOT NULL");
+    // Only current parking catalogue changes. Historical booked amounts and receipts are immutable.
+    $pdo->exec("UPDATE hms_services SET price=0,billing_unit='per_booking' WHERE LOWER(TRIM(code))='parking' OR LOWER(TRIM(name))='parking'");
 }

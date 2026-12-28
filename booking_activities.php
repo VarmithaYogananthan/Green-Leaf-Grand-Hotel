@@ -38,7 +38,7 @@ $details=[
     'pool'=>'Enjoy a swim during your stay. Ask reception for pool hours.',
     'spa'=>'Ask reception to arrange your preferred treatment time.',
     'gym'=>'Use the hotel fitness facilities during opening hours.',
-    'parking'=>'Request a parking space for your vehicle.',
+    'parking'=>'Parking is complimentary. Request a free bay for your vehicle.',
     'breakfast'=>'Start your morning with breakfast at the hotel.',
     'lunch'=>'Enjoy a midday meal at the hotel restaurant.',
     'dinner'=>'Enjoy an evening meal at the hotel restaurant.'
@@ -118,8 +118,8 @@ uiHeader('Extra Activities');
                     <input type="checkbox" name="services[]" value="<?= $id ?>" data-cents="<?= $cents ?>" <?= $checked ? 'checked' : '' ?>>
                 </span>
                 <strong class="extra-name"><?= h(['Spa'=>'Spa & Wellness','Gym'=>'Fitness Gym'][$name] ?? $name) ?></strong>
-                <small><?=h(glExtra($service)['location'])?></small><span class="extra-price"><?= money($cents/100) ?></span>
-                <small><?= $nightly ? money((float)$service['price']).' × '.$nights.($nights===1?' night':' nights') : 'Per booking' ?></small>
+                <small><?=h(glExtra($service)['location'])?></small><span class="extra-price"><?=glIsParking($service)?'Free · LKR 0.00':money($cents/100)?></span>
+                <small><?=glIsParking($service)?'No parking charge':($nightly ? money((float)$service['price']).' × '.$nights.($nights===1?' night':' nights') : 'Per booking')?></small>
                 </span>
                 </label>
                 <details><summary>View details</summary>

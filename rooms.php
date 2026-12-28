@@ -1,9 +1,14 @@
 <?php
 require __DIR__.'/config.php';
 require_once __DIR__.'/stay-guide.php';
+require_once __DIR__.'/greenleaf_availability.php';
+header('Cache-Control: no-store');
+$dateError='';$reserved=[];$valid=false;
+try{[$start,$end]=glStayDates($_GET);$reserved=glBookedRooms($pdo,$start,$end);$valid=true;}catch(DomainException $e){$dateError=$e->getMessage();[$start,$end]=glStayDates([]);}
+$suffix=glStayQuery($start,$end);
 $rooms=$pdo->query('SELECT * FROM hms_rooms WHERE is_active=1 ORDER BY room_number')->fetchAll();
 $groups=[];$locations=[0=>['Reception','Lobby']];
-foreach(activityCatalogue() as $s) $locations[glExtra($s)['floor']][]=$s['name'];
+foreach(glFacilityDirectory(activityCatalogue(false)) as $s) if(!empty($s['is_active'])||in_array($s['code'],['pool','swimming_pool','parking'],true)||stripos($s['name'],'swimming pool')!==false) $locations[glExtra($s)['floor']][]=$s['name'];
 foreach($rooms as $r) $groups[glLevel($r)][glType($r).'|'.$r['max_guests'].'|'.$r['price_per_night']][]=$r;
 $currentUser=guest();
 uiHeader('Rooms');
@@ -23,10 +28,14 @@ uiHeader('Rooms');
 .gl-tile strong{color:#570e0e}.gl-tile summary{cursor:pointer;background:#550e10;color:white;margin-top:14px;padding:12px;border-radius:8px}
 .gl-tile footer{background:white;color:#4c1214;padding:10px 0;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .gl-tile footer a:not(.btn){color:#4c1214;text-decoration:underline}
-.gl-floor{scroll-margin-top:100px;margin:28px 0}.gl-floor h2{font:28px Georgia;color:#491919}
+.room-availability{display:inline-block;font-size:13px;font-weight:700;padding:5px 9px;border-radius:12px;background:#e6f3e9;color:#204d2d}.room-availability.unavailable{background:#fbe6e3;color:#8b2520}.room-availability.unknown{background:#f4eee5;color:#695746}.gl-floor{scroll-margin-top:100px;margin:28px 0}.gl-floor h2{font:28px Georgia;color:#491919}
 </style>
 <h1>Find your room</h1>
-<p>Rates are per room, per night. Select a room number and enter your dates to check availability.</p>
+<p>Rates are per room, per night. Check live availability for your preferred stay.</p>
+<form class="panel" method="get" action="rooms.php">
+<div class="fields"><label>Check-in<input type="date" name="check_in" min="<?=h((new DateTimeImmutable('today',new DateTimeZone('Asia/Colombo')))->format('Y-m-d'))?>" value="<?=h($start)?>" required></label><label>Check-out<input type="date" name="check_out" value="<?=h($end)?>" required></label></div><button>Check availability</button>
+<?php if($dateError):?><p class="alert error" role="alert"><?=h($dateError)?></p><?php elseif($valid):?><p><strong><?=count(array_filter($rooms,fn($r)=>!isset($reserved[(int)$r['id']])))?> of <?=count($rooms)?> rooms available</strong> · <?=h($start.' to '.$end)?></p><?php endif;?>
+</form>
 <div class="gl-guide"><h2>Hotel directory</h2><nav>
 <?php foreach(GL_LEVELS as $i=>$label): if($i===4 && empty($groups[$i]) && empty($locations[$i]))continue; ?>
 <a href="#level<?=$i?>"><b><?=h($label)?> ↓</b><?=h(implode(' · ',$locations[$i]??[]))?>
@@ -43,9 +52,12 @@ uiHeader('Rooms');
 <section><small><?=h($label)?> · Sleeps <?=(int)$r['max_guests']?></small>
 <h3><?=h($r['room_type'])?></h3><p><?=h(glDescription($r))?></p>
 <strong><?=money($r['price_per_night'])?> / night</strong>
-<details><summary>Choose room · <?=h(implode(', ',array_column($list,'room_number')))?></summary>
+<details open><summary>Choose room · <?=$valid?count(array_filter($list,fn($unit)=>!isset($reserved[(int)$unit['id']]))).' available':'Check dates'?></summary>
 <?php foreach($list as $unit): $id=(int)$unit['id']; ?>
-<footer><img loading="lazy" style="width:54px;height:42px;object-fit:cover;border-radius:5px" src="<?=h(glRoomPhoto($unit))?>" alt=""><a class="btn" href="<?=$currentUser?'bookroom.php?id=':'login.php?room_id='?><?=$id?>">Book <?=h((string)$unit['room_number'])?></a>
+<footer><strong>Room <?=h((string)$unit['room_number'])?></strong>
+<?php if(!$valid):?><span class="room-availability unknown">Check dates</span><?php elseif(isset($reserved[$id])):?><span class="room-availability unavailable">Not available</span>
+<?php if(($currentUser['role']??'')==='customer'&&($own=glOwnHold($pdo,(int)$currentUser['id'],$id,$start,$end))):?><a class="btn" href="payment.php?id=<?=$own?>">Resume your hold</a><?php endif;?>
+<?php else:?><span class="room-availability">Available</span><a class="btn" href="bookroom.php?id=<?=$id?><?=h($suffix)?>">Book <?=h((string)$unit['room_number'])?></a><?php endif;?>
 <a href="room_reviews.php?id=<?=$id?>">Reviews</a></footer>
 <?php endforeach;?></details></section></article>
 <?php endforeach;?></div></div>

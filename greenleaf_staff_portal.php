@@ -162,7 +162,8 @@ function glStaffClock(PDO $pdo,array $staff,string $action): string {
 }
 function glStaffPortalHeader(string $title,bool $signedIn=false): void {
     echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>'.h($title).' | Green Leaf Grand</title><link rel="stylesheet" href="assets/hotel.css?v=3"><link rel="stylesheet" href="assets/staff-portal.css"></head><body><header class="top"><a class="brand" href="'.($signedIn?'staff_dashboard.php':'staff_login.php').'"><img src="image/GreenLeafGrandlogo.png" alt="">Green Leaf Grand</a><nav aria-label="Staff portal navigation">';
-    if($signedIn)echo '<a href="staff_dashboard.php">My dashboard</a><a href="staff_password.php">Change password</a><form method="post" action="staff_logout.php">'.csrfInput().'<button class="link">Logout</button></form>';
+    if($signedIn && function_exists('glManagerCurrent') && glManagerCurrent($GLOBALS['pdo']))echo '<a href="manager_dashboard.php">Manager dashboard</a>';
+    if($signedIn)echo '<a href="staff_dashboard.php">My staff profile</a><a href="staff_password.php">Change password</a><form method="post" action="staff_logout.php">'.csrfInput().'<button class="link">Logout</button></form>';
     else echo '<a href="index.php">Hotel website</a>';
     echo '</nav></header><main class="wrap staff-wrap">';
     showFlash();

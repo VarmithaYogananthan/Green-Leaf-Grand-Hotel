@@ -1,5 +1,5 @@
 <?php
-require __DIR__.'/config.php';$admin=requireAdmin();expireDueHolds(100);
+require __DIR__.'/config.php';require_once __DIR__.'/greenleaf_manager.php';if(glManagerCurrent($pdo))redirect('manager_dashboard.php');$admin=requireAdmin();expireDueHolds(100);
 $rooms=$pdo->query('SELECT * FROM hms_rooms ORDER BY room_number')->fetchAll();
 $services=activityCatalogue(false);
 $rates=$pdo->query('SELECT * FROM hms_channel_rates ORDER BY channel')->fetchAll();
@@ -33,10 +33,10 @@ uiHeader('Admin dashboard');?>
 <section id="gl-activities" class="gl-screen">
 <h1>Activities</h1>
 <?php
-$samples=['pool'=>1000,'spa'=>3500,'gym'=>750,'parking'=>500,'breakfast'=>1000,'lunch'=>1500,'dinner'=>2000];
+$samples=['pool'=>1000,'spa'=>3500,'gym'=>750,'breakfast'=>1000,'lunch'=>1500,'dinner'=>2000];
 $missing=[];
 foreach ($services as $service) {
-    if ((float)$service['price']!==0.0) continue;
+    if (glIsParking($service)||(float)$service['price']!==0.0) continue;
     $key=$service['code'];
     if (!isset($samples[$key])) {
         $key=strtolower(trim($service['name']));
@@ -63,7 +63,7 @@ if ($missing): ?>
     </form>
 </section>
 <?php endif; ?>
-<section class="panel"><h2>Optional services</h2><form method="post" action="admin_action.php"><?=csrfInput()?><input type="hidden" name="action" value="service_add"><div class="fields"><label>Activity name<input name="name" required maxlength="100"></label><label>Unique code<input name="code" required maxlength="40" pattern="[a-z][a-z0-9_]*" placeholder="pool"></label></div><button>Add activity</button></form><p class="small">All services start disabled at LKR 0. Set a real price and enable only services your hotel offers.</p><div class="grid"><?php foreach($services as $s):?><form class="panel" method="post" action="admin_action.php"><?=csrfInput()?><input type="hidden" name="action" value="service_update"><input type="hidden" name="service_id" value="<?=(int)$s['id']?>"><label>Activity name<input name="name" maxlength="100" required value="<?=h($s['name'])?>"></label><label>Price LKR<input type="number" min="0" step="0.01" name="price" value="<?=h((string)$s['price'])?>" required></label><label>Billing<select name="billing_unit"><option value="per_booking" <?=$s['billing_unit']==='per_booking'?'selected':''?>>Per booking</option><option value="per_night" <?=$s['billing_unit']==='per_night'?'selected':''?>>Per night</option></select></label><label><input type="checkbox" name="enabled" value="1" <?=$s['is_active']?'checked':''?>> Enabled</label><button>Save service</button></form><?php endforeach;?></div></section>
+<section class="panel"><h2>Optional services</h2><form method="post" action="admin_action.php"><?=csrfInput()?><input type="hidden" name="action" value="service_add"><div class="fields"><label>Activity name<input name="name" required maxlength="100"></label><label>Unique code<input name="code" required maxlength="40" pattern="[a-z][a-z0-9_]*" placeholder="pool"></label></div><button>Add activity</button></form><p class="small">Parking is complimentary (LKR 0); enable only services your hotel offers. Set a price for other services.</p><div class="grid"><?php foreach($services as $s):?><form class="panel" method="post" action="admin_action.php"><?=csrfInput()?><input type="hidden" name="action" value="service_update"><input type="hidden" name="service_id" value="<?=(int)$s['id']?>"><label>Activity name<input name="name" maxlength="100" required value="<?=h($s['name'])?>"></label><label>Price LKR<input type="number" min="0" step="0.01" name="price" value="<?=h((string)$s['price'])?>" <?=glIsParking($s)?'readonly':'required'?>></label><label>Billing<select name="billing_unit"><option value="per_booking" <?=$s['billing_unit']==='per_booking'?'selected':''?>>Per booking</option><option value="per_night" <?=$s['billing_unit']==='per_night'?'selected':''?>>Per night</option></select></label><label><input type="checkbox" name="enabled" value="1" <?=$s['is_active']?'checked':''?>> Enabled</label><button>Save service</button></form><?php endforeach;?></div></section>
 </section>
 <section class="panel gl-screen" id="gl-rooms"><div class="gl-overview-head"><h2>Add a room</h2><a class="btn muted" href="room-rates.php">Manage nightly rates</a></div><form method="post" action="admin_action.php" enctype="multipart/form-data"><?=csrfInput()?><input type="hidden" name="action" value="room_add"><div class="fields"><label>Room number<input name="room_number" required maxlength="40"></label><label>Name<input name="room_name" required maxlength="160"></label><label>Type<input name="room_type" value="Standard" required></label><label>Nightly LKR<input type="number" step="0.01" min="1" name="price" required></label><label>Max guests<input type="number" min="1" max="30" name="capacity" value="2" required></label><label>Photo (optional, JPEG/PNG/WebP)<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label></div><label>Description<textarea name="description" maxlength="2000"></textarea></label><button>Add physical room</button></form>
 <h3>Existing room inventory</h3><div class="table-scroll"><table><tr><th>Room</th><th>Nightly</th><th>Guests</th><th>Active</th></tr><?php foreach($rooms as $r):?><tr><td><?=h($r['room_number'])?> — <?=h($r['room_name'])?></td><td><?=money($r['price_per_night'])?></td><td><?=(int)$r['max_guests']?></td><td><form method="post" action="admin_action.php"><?=csrfInput()?><input type="hidden" name="action" value="room_toggle"><input type="hidden" name="room_id" value="<?=(int)$r['id']?>"><button class="muted"><?=((int)$r['is_active']?'Active · disable':'Inactive · enable')?></button></form></td></tr><?php endforeach;?></table></div></section>

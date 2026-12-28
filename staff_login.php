@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 require __DIR__.'/config.php';
-require_once __DIR__.'/greenleaf_staff_portal.php';
+require_once __DIR__.'/greenleaf_manager.php';
 glStaffHeaders();
-if(glStaffCurrent($pdo))redirect('staff_dashboard.php');
+if($current=glStaffCurrent($pdo))redirect($current['must_change_password']?'staff_password.php':glStaffLanding($pdo,(int)$current['id']));
 $error='';$code='';$hotelUser=guest();
 if($_SERVER['REQUEST_METHOD']==='POST'){
     verifyCsrf();
@@ -22,7 +22,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             }
             if($authenticated){
                 glStaffStartSession($authenticated['id'],$authenticated['key']);
-                redirect($authenticated['must_change']?'staff_password.php':'staff_dashboard.php');
+                redirect($authenticated['must_change']?'staff_password.php':glStaffLanding($pdo,(int)$authenticated['id']));
             }
             $_SESSION['gl_staff_attempts']=(int)($_SESSION['gl_staff_attempts']??0)+1;
             if($_SESSION['gl_staff_attempts']>=5)$_SESSION['gl_staff_block_until']=time()+900;
@@ -36,14 +36,14 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 glStaffPortalHeader('Staff login');
 ?>
 <section class="panel staff-auth">
-    <h1>Staff login</h1>
+    <div class="actions"><a class="btn muted" href="login.php">Customer</a><a class="btn" aria-current="page" href="login.php?portal=staff">Staff / Manager</a></div><h1>Staff / Manager login</h1>
     <p class="small">Use the staff ID and temporary or personal password provided by your hotel administrator.</p>
     <?php if($error):?><p class="alert error" role="alert"><?=h($error)?></p><?php endif;?>
     <?php if($hotelUser):?>
         <p>You are signed in to another hotel account. Log out first or use a private browser window.</p>
         <form method="post" action="logout.php"><?=csrfInput()?><button>Log out of current account</button></form>
     <?php else:?>
-        <form method="post" action="staff_login.php">
+        <form method="post" action="login.php?portal=staff">
             <?=csrfInput()?>
             <label>Staff ID<input name="staff_code" required maxlength="20" autocomplete="username" placeholder="GL-SAMPLE-001" value="<?=h(substr($code,0,20))?>"></label>
             <label>Password<input type="password" name="password" required maxlength="72" autocomplete="current-password"></label>

@@ -4,9 +4,9 @@
 </style>
 <section class="activity-intro"><h1>Extra Activities</h1><p>Choose your extras when you reserve a room. <a href="rooms.php">View floor guide</a></p><small>Illustrative photos and sample locations</small></section>
 <section class="activity-gallery" aria-label="Hotel activities">
-<?php foreach(activityCatalogue() as $s): $info=glExtra($s); ?>
+<?php foreach(glFacilityDirectory(activityCatalogue(false)) as $s): $info=glExtra($s); ?>
 <article class="activity-card" id="<?=h($s['code'])?>"><img loading="lazy" src="<?=h($info['photo'])?>" alt="<?=h($s['name'])?>">
 <div class="activity-copy"><small><?=h($info['location'])?></small><h2><?=h($s['name'])?></h2>
-<strong><?=money($s['price'])?> <?= $s['billing_unit']==='per_night'?'per night':'per booking'?></strong>
-<details><summary>View details</summary><p><?=h($info['text'])?></p><a class="btn" href="<?=h($bookLink)?>">Choose activities</a></details></div></article>
+<?php if(glIsParking($s)):?><strong>Complimentary parking · LKR 0.00</strong><?php elseif(!empty($s['is_active'])):?><strong><?=money($s['price'])?> <?= $s['billing_unit']==='per_night'?'per night':'per booking'?></strong><?php endif;?>
+<details><summary>View details</summary><p><?=h($info['text'])?></p><?php if(!empty($s['is_active'])):?><a class="btn" href="<?=h($bookLink)?>">Choose activities</a><?php else:?><p>Not currently bookable online. Ask reception.</p><?php endif;?></details></div></article>
 <?php endforeach;?></section><?php uiFooter(); ?>

@@ -1,10 +1,11 @@
 <?php
-require __DIR__.'/config.php';$admin=requireAdmin();$error='';
+require __DIR__.'/config.php';require_once __DIR__.'/greenleaf_manager.php';$admin=requireHotelOperator();$manager=$admin['role']==='manager';$error='';
 require_once __DIR__.'/greenleaf_hr.php';
 $departments=glStaffDepartments();
 try {
  if($_SERVER['REQUEST_METHOD']==='POST'){
   verifyCsrf();$action=input('action',30);
+  if($manager&&!in_array($action,['shift','assign'],true)){http_response_code(403);exit('Staff accounts and profiles require an administrator.');}
   if($action==='add_staff'){
    $code=input('staff_code',20);$name=input('full_name',150);$job=input('job_title',100);$email=input('email',190);$phone=input('phone',30);
    if(glIsSampleStaff($code))throw new DomainException('Sample staff IDs are reserved for the local sample roster.');
@@ -31,13 +32,13 @@ try {
 }catch(DomainException|PDOException $e){$error=$e instanceof DomainException?$e->getMessage():'Unable to save. Staff code/email might already exist or shift data is invalid.';}
 $staff=$pdo->query('SELECT * FROM hms_staff ORDER BY id DESC')->fetchAll();
 $shifts=$pdo->query('SELECT sh.*,s.full_name FROM hms_staff_shifts sh JOIN hms_staff s ON s.id=sh.staff_id ORDER BY sh.starts_at DESC LIMIT 150')->fetchAll();
-uiHeader('Staff management');?>
+glOperatorHeader('Staff management',$admin);?>
 <?php $glAdminPage='shifts'; require __DIR__.'/greenleaf_admin_shell.php'; ?>
-<p><a href="admin_dashboard.php#staff-details">← Admin dashboard</a> · <a href="greenleaf_payroll.php">Payroll &amp; attendance</a> · <a href="greenleaf_admin_search.php">Search all</a></p>
-<h1>Staff management — Administrators only</h1><p>Personal details, shifts and attendance must not appear on public customer pages. Times below are local Sri Lanka times.</p>
+<p><a href="<?=h(glOperatorHome($admin))?>">← Dashboard</a><?php if(!$manager):?> · <a href="greenleaf_payroll.php">Payroll &amp; attendance</a> · <a href="greenleaf_admin_search.php">Search all</a><?php endif;?></p>
+<h1>Staff shifts &amp; assignments</h1><p>Personal details, shifts and attendance must not appear on public customer pages. Times below are local Sri Lanka times.</p>
 <?php if($error):?><div class="alert error"><?=h($error)?></div><?php endif;?>
-<section class="panel"><h2>Add staff</h2><form method="post"><?=csrfInput()?><input type="hidden" name="action" value="add_staff"><div class="fields"><label>Staff code<input name="staff_code" required></label><label>Full name<input name="full_name" required></label><label>Job title<input name="job_title" required placeholder="Chef, Waiter, Pool attendant…"></label><label>Phone<input name="phone"></label><label>Email<input type="email" name="email"></label></div><button>Add staff</button></form></section>
+<?php if(!$manager):?><section class="panel"><h2>Add staff</h2><form method="post"><?=csrfInput()?><input type="hidden" name="action" value="add_staff"><div class="fields"><label>Staff code<input name="staff_code" required></label><label>Full name<input name="full_name" required></label><label>Job title<input name="job_title" required placeholder="Chef, Waiter, Pool attendant…"></label><label>Phone<input name="phone"></label><label>Email<input type="email" name="email"></label></div><button>Add staff</button></form></section><?php endif;?>
 <section class="panel"><h2>Assign service / department</h2><form method="post"><?=csrfInput()?><input type="hidden" name="action" value="assign"><label>Staff<select name="staff_id" required><?php foreach($staff as $p):?><option value="<?=(int)$p['id']?>"><?=h($p['staff_code'].' — '.$p['full_name'])?></option><?php endforeach;?></select></label><label>Department<select name="service_name"><?php foreach($departments as $d):?><option value="<?=h($d)?>"><?=h(ucwords(str_replace('_',' ',$d)))?></option><?php endforeach;?></select></label><button>Assign</button></form></section>
 <section class="panel"><h2>Schedule shift</h2><form method="post"><?=csrfInput()?><input type="hidden" name="action" value="shift"><label>Staff<select name="staff_id" required><?php foreach($staff as $p):?><option value="<?=(int)$p['id']?>"><?=h($p['full_name'])?></option><?php endforeach;?></select></label><label>Service<select name="service_name"><?php foreach($departments as $d):?><option value="<?=h($d)?>"><?=h(ucwords(str_replace('_',' ',$d)))?></option><?php endforeach;?></select></label><label>Starts (Sri Lanka)<input type="datetime-local" name="starts_at" required></label><label>Ends (Sri Lanka)<input type="datetime-local" name="ends_at" required></label><label>Work description<input name="work_description" maxlength="255"></label><button>Save shift</button></form></section>
-<section class="panel gl-searchable"><h2>Staff</h2><div class="table-scroll"><table><tr><th>Code</th><th>Name</th><th>Job</th><th>Contact</th><th>Status</th></tr><?php foreach($staff as $p):?><tr><td><?=h($p['staff_code'])?></td><td><?=h($p['full_name'])?></td><td><?=h($p['job_title'])?></td><td><?=h($p['phone'].' '.$p['email'])?></td><td><?=h($p['employment_status'])?></td></tr><?php endforeach;?></table></div></section>
+<section class="panel gl-searchable"><h2>Staff</h2><div class="table-scroll"><table><tr><th>Code</th><th>Name</th><th>Job</th><?php if(!$manager):?><th>Contact</th><?php endif;?><th>Status</th></tr><?php foreach($staff as $p):?><tr><td><?=h($p['staff_code'])?></td><td><?=h($p['full_name'])?></td><td><?=h($p['job_title'])?></td><?php if(!$manager):?><td><?=h($p['phone'].' '.$p['email'])?></td><?php endif;?><td><?=h($p['employment_status'])?></td></tr><?php endforeach;?></table></div></section>
 <section class="panel gl-searchable"><h2>Shift roster</h2><div class="table-scroll"><table><tr><th>Staff</th><th>Service</th><th>Start</th><th>End</th><th>Task</th></tr><?php foreach($shifts as $sh):?><tr><td><?=h($sh['full_name'])?></td><td><?=h($sh['service_name'])?></td><td><?=h($sh['starts_at'])?></td><td><?=h($sh['ends_at'])?></td><td><?=h($sh['work_description'])?></td></tr><?php endforeach;?></table></div></section></div></div><script src="greenleaf_admin_tools.js?v=2" defer></script><?php uiFooter();
