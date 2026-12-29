@@ -20,3 +20,83 @@
 .staff-profile dt{font-size:13px;color:var(--muted)}.staff-profile dd{margin:4px 0 0;font-weight:600;overflow-wrap:anywhere}
 .staff-nav a:focus-visible,.staff-wrap button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 @media(max-width:760px){.staff-layout{grid-template-columns:minmax(0,1fr);gap:14px}.staff-nav{position:static}.staff-nav nav{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}.staff-auth{margin:20px auto;padding:20px}}
+
+/* Staff authentication: the property's reception photograph and existing brand. */
+.gl-staff-auth-shell {
+    display:grid;grid-template-columns:minmax(0, .92fr) minmax(0, 1fr);
+    max-width:1120px;margin:30px auto 42px;background:#fff;
+    border:1px solid var(--line);border-radius:21px;overflow:hidden;
+    box-shadow:0 18px 55px #41251b12;
+}
+.gl-staff-auth-visual {
+    min-height:570px;display:flex;align-items:flex-end;
+    background:linear-gradient(180deg,#1a211c12 15%,#1a211c20 37%,#162017e8 100%),url('../image/gl-reception.webp') center 40%/cover no-repeat;
+    padding:clamp(26px,4vw,48px);color:#fff;
+}
+.gl-staff-visual-content {max-width:420px}
+.gl-staff-visual-kicker {font-size:11px;line-height:1.55;font-weight:700;text-transform:uppercase;letter-spacing:.13em;color:#f5d7a0;margin:0 0 15px}
+.gl-staff-visual-content h2 {font:400 clamp(36px,4vw,57px)/1.02 Georgia,serif;letter-spacing:-.03em;color:#fff;margin:0 0 18px}
+.gl-staff-visual-content>p:last-child {font-size:15px;line-height:1.65;color:#fff7e9;margin:0;max-width:340px}
+.gl-staff-auth-form {min-width:0;padding:clamp(26px,4vw,48px);align-self:center}
+.gl-staff-auth-form h1 {margin:25px 0 7px;font:700 clamp(27px,3vw,34px)/1.16 Georgia,serif;color:var(--maroon);letter-spacing:-.02em}
+.gl-staff-auth-intro {margin:0 0 22px;color:var(--muted);font-size:14px;line-height:1.6}
+.gl-staff-role-switch {display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;background:#f4f1ec;border:1px solid var(--line);border-radius:11px}
+.gl-staff-role-switch a {display:flex;align-items:center;justify-content:center;min-height:42px;padding:8px 10px;text-align:center;font-weight:700;font-size:13px;color:var(--muted);text-decoration:none;border-radius:7px}
+.gl-staff-role-switch a[aria-current=page] {background:var(--maroon);color:#fff;box-shadow:0 2px 5px #43141826}
+.gl-staff-role-switch a:not([aria-current]):hover {background:#e9e3da;color:var(--maroon)}
+.gl-staff-auth-fields {display:grid;gap:17px}
+.gl-staff-field {min-width:0}
+.gl-staff-field label {display:block;margin:0 0 7px;font-size:13px;font-weight:650;color:#382d27}
+.gl-staff-field input,.gl-staff-field select {height:49px;font-size:14px;padding:11px 13px;border:1px solid #d6cfc4;border-radius:9px;background:#fff;color:var(--ink);box-shadow:0 2px 4px #2f201105}
+.gl-staff-field input::placeholder {color:#817b74;opacity:1}
+.gl-staff-field input:focus,.gl-staff-field select:focus {border-color:#935d55;outline:2px solid #d4b77e80;outline-offset:1px}
+.gl-staff-password-field {position:relative;display:flex;align-items:center}
+.gl-staff-password-field:has(button:not([hidden])) input {padding-right:67px}
+.gl-staff-auth-form .gl-staff-password-toggle {position:absolute;right:5px;top:50%;transform:translateY(-50%);background:none;color:var(--maroon);padding:10px 12px;margin:0;border-radius:6px;font-size:12px;font-weight:700;min-height:40px}
+.gl-staff-password-toggle[hidden] {display:none}
+.gl-staff-password-toggle:hover {background:#f4eeea}
+.gl-staff-password-help {font-size:12px;line-height:1.5;color:var(--muted);margin:-7px 0 0}
+.gl-staff-auth-form .gl-staff-auth-submit {width:100%;min-height:50px;display:flex;align-items:center;justify-content:center;position:relative;background:var(--maroon);font-weight:700;font-size:14px;border-radius:9px;box-shadow:0 4px 12px #49131720;padding:13px 40px}
+.gl-staff-auth-submit span {position:absolute;right:17px;font-size:20px;line-height:1}
+.gl-staff-auth-divider {display:flex;align-items:center;gap:12px;margin:24px 0 15px;font-size:12px;color:var(--muted)}
+.gl-staff-auth-divider:before,.gl-staff-auth-divider:after {content:'';height:1px;background:var(--line);flex:1}
+.gl-staff-auth-secondary {width:100%;min-height:46px;display:flex;align-items:center;justify-content:center;text-decoration:none;border:1px solid #bfa994;border-radius:9px;color:var(--maroon);font-size:14px;font-weight:700;padding:10px;text-align:center}
+.gl-staff-auth-secondary:hover {background:#f8f3ea;border-color:#92675d}
+.gl-staff-approval-caption {margin:11px 0 0;text-align:center;font-size:12px;color:var(--muted)}
+.gl-staff-approval-note {background:#f4f2e9;border:1px solid #e6dfcc;border-left:3px solid #7a8960;border-radius:8px;padding:11px 14px;margin:0 0 19px;font-size:13px}
+.gl-staff-approval-note strong {color:#384b34;font-size:13px}
+.gl-staff-approval-note p {margin:4px 0;color:#5e5a51;font-size:12px;line-height:1.5}
+.gl-staff-register {grid-template-columns:minmax(0,.72fr) minmax(0,1.28fr)}
+.gl-staff-register .gl-staff-auth-form {padding:clamp(24px,3.2vw,38px)}
+.gl-staff-register .gl-staff-auth-form h1 {margin-top:20px}
+.gl-staff-register .gl-staff-auth-intro {margin-bottom:16px}
+.gl-staff-application-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 15px}
+.gl-staff-full {grid-column:1/-1}
+.gl-staff-password-guidance {margin-top:-6px;font-size:12px;color:var(--muted)}
+.gl-staff-password-guidance p {margin:2px 0}
+.gl-staff-password-guidance [data-valid=true] {color:#256038}
+.gl-staff-password-guidance [data-valid=false] {color:#912f30}
+.gl-staff-auth-return {margin:18px 0 0;font-size:13px;text-align:center;color:var(--muted)}
+.gl-staff-auth-return a {font-weight:700;text-underline-offset:3px}
+.gl-staff-application-steps {margin:24px 0 0;padding:0;list-style:none;display:grid;gap:11px;counter-reset:application}
+.gl-staff-application-steps li {display:flex;align-items:center;gap:11px;color:#fff7e9;font-size:14px;line-height:1.4}
+.gl-staff-application-steps li:before {counter-increment:application;content:counter(application);display:grid;place-items:center;flex:0 0 25px;height:25px;border-radius:50%;border:1px solid #f5d7a0b0;color:#f5d7a0;font-size:11px;font-weight:700}
+@media(max-width:900px) {
+    .gl-staff-auth-shell {grid-template-columns:minmax(0, .8fr) minmax(0,1fr);margin-top:22px}
+    .gl-staff-register {grid-template-columns:minmax(0,1fr)}
+    .gl-staff-register .gl-staff-auth-visual {min-height:220px}
+    .gl-staff-register .gl-staff-visual-content h2 br {display:none}
+    .gl-staff-register .gl-staff-application-steps {margin-top:12px;gap:5px}
+}
+@media(max-width:680px) {
+    .gl-staff-auth-shell {grid-template-columns:minmax(0,1fr);border-radius:15px;margin:15px auto 28px}
+    .gl-staff-auth-visual {min-height:205px;padding:24px;background-position:center 44%}
+    .gl-staff-visual-content h2 {font-size:36px;margin:0 0 9px}
+    .gl-staff-visual-content h2 br {display:none}
+    .gl-staff-visual-kicker {font-size:10px;margin-bottom:8px}
+    .gl-staff-visual-content>p:last-child {font-size:13px}
+    .gl-staff-auth-form {padding:24px 22px}
+    .gl-staff-application-grid {grid-template-columns:minmax(0,1fr)}
+    .gl-staff-register .gl-staff-auth-visual {min-height:235px}
+    .gl-staff-register .gl-staff-auth-form {padding:24px 22px}
+}

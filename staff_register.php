@@ -21,22 +21,71 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 }
 glStaffPortalHeader('Staff registration');
 ?>
-<section class="panel staff-auth">
-<div class="actions"><a class="btn muted" href="signup.php">Customer registration</a><a class="btn" aria-current="page" href="staff_register.php">Staff registration</a></div>
-<h1>Apply for staff access</h1><p>Submit your employment information. Access remains pending until an administrator verifies and approves you.</p>
-<?php if($error):?><div class="alert error" role="alert"><?=h($error)?></div><?php endif;?>
-<form method="post" action="staff_register.php"><?=csrfInput()?>
-<label>Full name<input name="full_name" maxlength="150" required autocomplete="name" value="<?=h($values['full_name'])?>"></label>
-<label>Email address<input type="email" name="email" maxlength="190" required autocomplete="email" value="<?=h($values['email'])?>"></label>
-<label>Phone number<input name="phone" type="tel" required maxlength="30" autocomplete="tel" placeholder="+94771234567" value="<?=h($values['phone'])?>"></label>
-<label>Requested job title<input name="requested_role" maxlength="100" required placeholder="Housekeeper, receptionist…" value="<?=h($values['requested_role'])?>"></label>
-<label>Department<select name="department" required><option value="">Choose department</option><?php foreach(glStaffDepartments() as $d):?><option value="<?=h($d)?>" <?=$values['department']===$d?'selected':''?>><?=h(ucwords(str_replace('_',' ',$d)))?></option><?php endforeach;?></select></label>
-<label>Password<input type="password" id="staffNewPassword" name="password" minlength="12" maxlength="72" required autocomplete="new-password"></label>
-<p class="small" id="staffPasswordRules">12–72 characters, uppercase, lowercase, number, symbol; no spaces.</p>
-<label>Confirm password<input type="password" id="staffConfirmPassword" name="confirm_password" minlength="12" maxlength="72" required autocomplete="new-password"></label><p id="staffPasswordMatch" class="small" aria-live="polite"></p>
-<button>Submit staff application</button></form>
-<p><a href="login.php?portal=staff">Already registered? Staff login</a></p></section>
-<script>
-(()=>{const p=document.getElementById('staffNewPassword'),c=document.getElementById('staffConfirmPassword'),r=document.getElementById('staffPasswordRules'),m=document.getElementById('staffPasswordMatch');const update=()=>{const v=p.value,ok=v.length>=12&&v.length<=72&&/^[\x21-\x7E]+$/.test(v)&&/[A-Z]/.test(v)&&/[a-z]/.test(v)&&/[0-9]/.test(v)&&/[^A-Za-z0-9]/.test(v),match=c.value&&c.value===v;r.textContent=(ok?'✓ ':'')+'12–72 characters, uppercase, lowercase, number, symbol; no spaces.';m.textContent=c.value?(match?'✓ Passwords match':'Passwords do not match'):'';p.setCustomValidity(ok?'':'Meet the password requirements.');c.setCustomValidity(!c.value||match?'':'Passwords do not match.');};p.addEventListener('input',update);c.addEventListener('input',update);window.addEventListener('pageshow',update);})();
-</script>
+<section class="gl-staff-auth-shell gl-staff-register" aria-labelledby="staffRegisterTitle">
+    <aside class="gl-staff-auth-visual" aria-label="Green Leaf Grand hotel reception">
+        <div class="gl-staff-visual-content">
+            <p class="gl-staff-visual-kicker">Green Leaf Grand · Staff workspace</p>
+            <h2>Join our<br>hotel team.</h2>
+            <ol class="gl-staff-application-steps">
+                <li>Submit your employment details.</li>
+                <li>Wait for administrator approval.</li>
+                <li>Sign in to your staff workspace.</li>
+            </ol>
+        </div>
+    </aside>
+    <div class="gl-staff-auth-form">
+        <nav class="gl-staff-role-switch" aria-label="Choose registration type">
+            <a href="signup.php">Customer</a>
+            <a aria-current="page" href="staff_register.php">Staff / Manager</a>
+        </nav>
+        <h1 id="staffRegisterTitle">Apply for staff access</h1>
+        <p class="gl-staff-auth-intro">Enter your employment details to request an account.</p>
+        <div class="gl-staff-approval-note"><strong>Administrator approval required</strong><p>You can sign in only after your application is verified and approved.</p></div>
+        <?php if($error):?><div class="alert error" role="alert"><?=h($error)?></div><?php endif;?>
+        <form class="gl-staff-auth-fields gl-staff-application-grid" method="post" action="staff_register.php">
+            <?=csrfInput()?>
+            <div class="gl-staff-field">
+                <label for="staffFullName">Full name</label>
+                <input id="staffFullName" name="full_name" maxlength="150" required autocomplete="name" placeholder="Your full name" value="<?=h($values['full_name'])?>">
+            </div>
+            <div class="gl-staff-field">
+                <label for="staffEmail">Email address</label>
+                <input id="staffEmail" type="email" name="email" maxlength="190" required autocomplete="email" placeholder="you@example.com" value="<?=h($values['email'])?>">
+            </div>
+            <div class="gl-staff-field">
+                <label for="staffPhone">Phone number</label>
+                <input id="staffPhone" name="phone" type="tel" required maxlength="30" autocomplete="tel" placeholder="+94771234567" value="<?=h($values['phone'])?>">
+            </div>
+            <div class="gl-staff-field">
+                <label for="staffJob">Requested job title</label>
+                <input id="staffJob" name="requested_role" maxlength="100" required placeholder="Receptionist, chef…" value="<?=h($values['requested_role'])?>">
+            </div>
+            <div class="gl-staff-field gl-staff-full">
+                <label for="staffDepartment">Department</label>
+                <select id="staffDepartment" name="department" required><option value="">Choose department</option><?php foreach(glStaffDepartments() as $d):?><option value="<?=h($d)?>" <?=$values['department']===$d?'selected':''?>><?=h(ucwords(str_replace('_',' ',$d)))?></option><?php endforeach;?></select>
+            </div>
+            <div class="gl-staff-field">
+                <label for="staffNewPassword">Password</label>
+                <div class="gl-staff-password-field">
+                    <input type="password" id="staffNewPassword" name="password" minlength="12" maxlength="72" required autocomplete="new-password" aria-describedby="staffPasswordRules" placeholder="Create password">
+                    <button type="button" class="gl-staff-password-toggle" data-staff-password-toggle aria-controls="staffNewPassword" aria-label="Show password" aria-pressed="false" hidden>Show</button>
+                </div>
+            </div>
+            <div class="gl-staff-field">
+                <label for="staffConfirmPassword">Confirm password</label>
+                <div class="gl-staff-password-field">
+                    <input type="password" id="staffConfirmPassword" name="confirm_password" minlength="12" maxlength="72" required autocomplete="new-password" aria-describedby="staffPasswordMatch" placeholder="Repeat password">
+                    <button type="button" class="gl-staff-password-toggle" data-staff-password-toggle aria-controls="staffConfirmPassword" aria-label="Show confirmation password" aria-pressed="false" hidden>Show</button>
+                </div>
+            </div>
+            <div class="gl-staff-full gl-staff-password-guidance">
+                <p id="staffPasswordRules" aria-live="polite">12–72 characters, uppercase, lowercase, number, symbol; no spaces.</p>
+                <p id="staffPasswordMatch" aria-live="polite"></p>
+            </div>
+            <button class="gl-staff-auth-submit gl-staff-full" type="submit">Submit staff application <span aria-hidden="true">→</span></button>
+        </form>
+        <p class="gl-staff-auth-return">Already registered? <a href="login.php?portal=staff">Staff login</a></p>
+    </div>
+</section>
+<script src="assets/staff-auth.js?v=1" defer></script>
 <?php uiFooter();?>

@@ -35,21 +35,47 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 }
 glStaffPortalHeader('Staff login');
 ?>
-<section class="panel staff-auth">
-    <div class="actions"><a class="btn muted" href="login.php">Customer</a><a class="btn" aria-current="page" href="login.php?portal=staff">Staff / Manager</a></div><h1>Staff / Manager login</h1>
-    <p class="small">Use your approved staff email or staff ID and password. Staff applications must be approved by an administrator.</p>
-    <?php if($error):?><p class="alert error" role="alert"><?=h($error)?></p><?php endif;?>
-    <?php if($hotelUser):?>
-        <p>You are signed in to another hotel account. Log out first or use a private browser window.</p>
-        <form method="post" action="logout.php"><?=csrfInput()?><button>Log out of current account</button></form>
-    <?php else:?>
-        <form method="post" action="login.php?portal=staff">
-            <?=csrfInput()?>
-            <label>Staff ID or email<input name="staff_code" required maxlength="190" autocomplete="username" placeholder="Staff ID or registered email" value="<?=h(substr($code,0,190))?>"></label>
-            <label>Password<input type="password" name="password" required maxlength="72" autocomplete="current-password"></label>
-            <button type="submit">Sign in</button>
-        </form>
-        <p><a href="staff_register.php">Register for staff access</a></p><p class="small">Forgot your password? Ask your administrator to reset staff access.</p>
-    <?php endif;?>
+<section class="gl-staff-auth-shell gl-staff-login" aria-labelledby="staffLoginTitle">
+    <aside class="gl-staff-auth-visual" aria-label="Green Leaf Grand hotel reception">
+        <div class="gl-staff-visual-content">
+            <p class="gl-staff-visual-kicker">Green Leaf Grand · Staff workspace</p>
+            <h2>Welcome to<br>the team.</h2>
+            <p>Sign in to view your shifts, attendance, assigned work and leave requests.</p>
+        </div>
+    </aside>
+    <div class="gl-staff-auth-form">
+        <nav class="gl-staff-role-switch" aria-label="Choose login type">
+            <a href="login.php">Customer</a>
+            <a aria-current="page" href="login.php?portal=staff">Staff / Manager</a>
+        </nav>
+        <h1 id="staffLoginTitle">Staff / Manager login</h1>
+        <p class="gl-staff-auth-intro">Sign in with your approved employee account.</p>
+        <?php if($error):?><p class="alert error" role="alert"><?=h($error)?></p><?php endif;?>
+        <?php if($hotelUser):?>
+            <div class="gl-staff-approval-note"><strong>Another account is active</strong><p>Log out of your current hotel account first, or use a private browser window.</p></div>
+            <form method="post" action="logout.php"><?=csrfInput()?><button class="gl-staff-auth-submit" type="submit">Log out of current account</button></form>
+        <?php else:?>
+            <form class="gl-staff-auth-fields" method="post" action="login.php?portal=staff">
+                <?=csrfInput()?>
+                <div class="gl-staff-field">
+                    <label for="staffLoginId">Staff ID or email</label>
+                    <input id="staffLoginId" name="staff_code" required maxlength="190" autocomplete="username" placeholder="Enter your staff ID or email" value="<?=h(substr($code,0,190))?>">
+                </div>
+                <div class="gl-staff-field">
+                    <label for="staffLoginPassword">Password</label>
+                    <div class="gl-staff-password-field">
+                        <input id="staffLoginPassword" type="password" name="password" required maxlength="72" autocomplete="current-password" placeholder="Enter your password">
+                        <button type="button" class="gl-staff-password-toggle" data-staff-password-toggle aria-controls="staffLoginPassword" aria-label="Show password" aria-pressed="false" hidden>Show</button>
+                    </div>
+                </div>
+                <p class="gl-staff-password-help">Forgot your password? Contact your administrator.</p>
+                <button class="gl-staff-auth-submit" type="submit">Sign in to workspace <span aria-hidden="true">→</span></button>
+            </form>
+            <div class="gl-staff-auth-divider"><span>New employee?</span></div>
+            <a class="gl-staff-auth-secondary" href="staff_register.php">Register for staff access</a>
+            <p class="gl-staff-approval-caption">Staff registration requires administrator approval.</p>
+        <?php endif;?>
+    </div>
 </section>
+<script src="assets/staff-auth.js?v=1" defer></script>
 <?php uiFooter();?>
