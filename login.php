@@ -846,7 +846,7 @@ uiHeader($adminPortal ? 'Administrator Login' : 'Guest Login', $adminPortal);
         <?php endif; ?>
 
 
-        <?php if(!$adminPortal):?><div class="actions" style="margin-bottom:18px"><a class="btn" aria-current="page" href="login.php">Customer</a><a class="btn muted" href="login.php?portal=staff">Staff / Manager</a></div><?php endif;?>
+        <?php if(!$adminPortal&&glStaffPortalEnabled()):?><div class="actions" style="margin-bottom:18px"><a class="btn" aria-current="page" href="login.php">Customer</a><a class="btn muted" href="login.php?portal=staff">Staff / Manager</a></div><?php endif;?>
         <h1><?= $adminPortal ? 'Administrator Login' : 'Customer login' ?></h1>
 
 

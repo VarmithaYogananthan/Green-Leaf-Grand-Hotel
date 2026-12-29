@@ -95,18 +95,23 @@ function glOpCancel(PDO $pdo,int $customer,int $id): void {
 }
 function glOpDepartment(string $type): ?string {return ['room_cleaning'=>'housekeeping','maintenance'=>'maintenance','room_service'=>'food'][$type]??null;}
 function glOpAssignCandidates(PDO $pdo): array {
+    $accountJoin=glStaffPortalEnabled()?' JOIN gl_staff_accounts a ON a.staff_id=s.id':'';
+    $accountCondition=glStaffPortalEnabled()?' AND a.enabled=1':'';
     $q=$pdo->prepare("SELECT s.id,s.full_name,s.staff_code,s.job_title,
       (SELECT GROUP_CONCAT(service_name SEPARATOR ',') FROM hms_staff_services WHERE staff_id=s.id) AS departments
-      FROM hms_staff s JOIN gl_staff_accounts a ON a.staff_id=s.id
-      WHERE s.employment_status='active' AND a.enabled=1
+      FROM hms_staff s".$accountJoin."
+      WHERE s.employment_status='active'".$accountCondition."
       AND NOT EXISTS(SELECT 1 FROM gl_staff_leave_requests l WHERE l.staff_id=s.id AND l.status='approved' AND l.start_date<=? AND l.end_date>=?)
       ORDER BY s.full_name");$q->execute([glOpToday(),glOpToday()]);return $q->fetchAll();
 }
 function glOpCheckAssignee(PDO $pdo,int $staffId,string $type): void {
-    if($staffId<1)throw new DomainException('Select an active staff member with a portal account.');
+    if($staffId<1)throw new DomainException('Select an active staff member.');
     $s=glStaffLock($pdo,$staffId);
-    $q=$pdo->prepare('SELECT enabled FROM gl_staff_accounts WHERE staff_id=? FOR UPDATE');$q->execute([$staffId]);
-    if($s['employment_status']!=='active'||!(int)$q->fetchColumn())throw new DomainException('This staff member does not have an active portal account.');
+    if($s['employment_status']!=='active')throw new DomainException('This staff member is not active.');
+    if(glStaffPortalEnabled()){
+        $q=$pdo->prepare('SELECT enabled FROM gl_staff_accounts WHERE staff_id=? FOR UPDATE');$q->execute([$staffId]);
+        if(!(int)$q->fetchColumn())throw new DomainException('This staff member does not have an active portal account.');
+    }
     $q=$pdo->prepare("SELECT COUNT(*) FROM gl_staff_leave_requests WHERE staff_id=? AND status='approved' AND start_date<=? AND end_date>=?");
     $q->execute([$staffId,glOpToday(),glOpToday()]);if($q->fetchColumn())throw new DomainException('This staff member is on approved leave.');
     if($department=glOpDepartment($type)){
@@ -116,7 +121,7 @@ function glOpCheckAssignee(PDO $pdo,int $staffId,string $type): void {
 }
 function glOpAdminUpdate(PDO $pdo,int $adminId,int $id,array $input): void {
     $action=$input['action']??'';$priority=$input['priority']??'normal';
-    if(!in_array($action,['assign','acknowledge','resolve','reject','prioritize','reopen'],true)||!in_array($priority,['normal','high','urgent'],true))throw new DomainException('Invalid request action.');
+    if(!in_array($action,['assign','acknowledge','start_work','resolve','reject','prioritize','reopen'],true)||!in_array($priority,['normal','high','urgent'],true))throw new DomainException('Invalid request action.');
     $note=glOpText($input['note']??'',in_array($action,['resolve','reject','reopen'],true));
     $assignee=(int)($input['staff_id']??0);
     glOpTx($pdo,function()use($pdo,$adminId,$id,$action,$priority,$note,$assignee){
@@ -133,6 +138,9 @@ function glOpAdminUpdate(PDO $pdo,int $adminId,int $id,array $input): void {
             glOpCheckAssignee($pdo,$assignee,$r['request_type']);$status='assigned';$assigned=$assignee;
         }elseif($action==='acknowledge'){
             if($r['request_type']!=='complaint'||$r['status']!=='pending')throw new DomainException('Only a pending complaint can be acknowledged.');
+            $status='in_progress';
+        }elseif($action==='start_work'){
+            if(glStaffPortalEnabled()||$r['request_type']==='complaint'||$r['status']!=='assigned'||!$assigned||!glOpEligible($r['request_type'],$r['booking_status']))throw new DomainException('Only an assigned, active service request can be started by admin while the staff portal is disabled.');
             $status='in_progress';
         }elseif($action==='resolve'){$status='resolved';}
         elseif($action==='reject'){$status='rejected';}

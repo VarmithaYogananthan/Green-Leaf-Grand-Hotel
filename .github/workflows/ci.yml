@@ -24,6 +24,7 @@ jobs:
       HOTEL_JWT_SECRET: ci-only-not-a-production-secret-0123456789
       HOTEL_BASE_URL: http://127.0.0.1:8080
       HOTEL_CI_TEST: '1'
+      HOTEL_STAFF_PORTAL_ENABLED: '1'
       HOTEL_MAIL_HOST: 127.0.0.1
       HOTEL_MAIL_PORT: '1025'
       HOTEL_MAIL_FROM: ci@example.invalid
@@ -72,3 +73,13 @@ jobs:
             curl -fsS "http://127.0.0.1:8080/$page" | grep -q 'Green Leaf Grand'
           done
           php tests/http_booking_test.php
+      - run: |
+          mkdir -p /tmp/hotel-two-sessions
+          HOTEL_STAFF_PORTAL_ENABLED=0 php -d session.save_path=/tmp/hotel-two-sessions -S 127.0.0.1:8081 router.php >/tmp/hotel-two-portals.log 2>&1 &
+          sleep 2
+          curl -fsS http://127.0.0.1:8081/login.php > /tmp/hotel-login.html
+          grep -q 'Guest Login' /tmp/hotel-login.html
+          ! grep -q 'Staff / Manager' /tmp/hotel-login.html
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/staff_dashboard.php)" = 303
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/login.php?portal=staff)" = 303
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/manager_dashboard.php)" = 403

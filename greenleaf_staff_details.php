@@ -52,7 +52,7 @@ try {
         audit((int)$admin['id'],null,$editing?'staff_updated':'staff_added',$values['staff_code']);
         $pdo->commit();
         flash($editing?'Staff details updated.':'Staff member added.','success');
-        if(($_POST['after_save']??'')==='login')redirect('staff_access.php?staff_id='.$staffId);
+        if(glStaffPortalEnabled()&&($_POST['after_save']??'')==='login')redirect('staff_access.php?staff_id='.$staffId);
         redirect('admin_dashboard.php#staff-details');
     } elseif ($editing) {
         $q=$pdo->prepare('SELECT * FROM hms_staff WHERE id=?');
@@ -80,7 +80,7 @@ uiHeader('Staff details');
 <?php $glAdminPage='staff-details'; require __DIR__.'/greenleaf_admin_shell.php'; ?>
 <p><a href="admin_dashboard.php#staff-details">← Admin dashboard</a> · <a href="staff_management.php">Shift management</a> · <a href="greenleaf_payroll.php">Payroll</a> · <a href="greenleaf_admin_search.php">Search all</a></p>
 <h1>Staff details</h1>
-<?php if(glDemoPayrollEnabled()):?>
+<?php if(glStaffPortalEnabled()&&glDemoPayrollEnabled()):?>
 <form class="panel" method="post" action="staff_access.php"><?=csrfInput()?><input type="hidden" name="action" value="setup_demo_manager"><h2>Demo Manager account</h2><p>Set up the fictional Hotel Manager (GL-SAMPLE-001) and generate a one-time temporary password only if no login exists. Existing profile and password are preserved.</p><button>Set up demo Manager login</button></form>
 <?php endif;?>
 
@@ -106,7 +106,7 @@ uiHeader('Staff details');
         </div>
         <p class="small">Staff information is private and accessible only to administrators. Existing shift assignments remain unchanged.</p>
         <button><?= $editing?'Save changes':'Add staff' ?></button>
-        <button class="muted" name="after_save" value="login"><?= $editing?'Save &amp; manage login':'Add staff &amp; manage login' ?></button>
+        <?php if(glStaffPortalEnabled()):?><button class="muted" name="after_save" value="login"><?= $editing?'Save &amp; manage login':'Add staff &amp; manage login' ?></button><?php endif;?>
         <?php if($editing): ?><a class="btn muted" href="greenleaf_staff_details.php#staff-form">Cancel edit</a><?php endif; ?>
     </form>
 </section>
@@ -114,7 +114,7 @@ uiHeader('Staff details');
     <h2>Staff directory</h2>
     <?php if(!$staff): ?><p>No registered staff found.</p><?php else: ?>
     <div class="table-scroll"><table><thead><tr><th>Code</th><th>Name</th><th>Job</th><th>Departments</th><th>Phone</th><th>Email</th><th>Arrival / finish</th><th>Monthly salary</th><th>Status</th><th>Action</th></tr></thead>
-        <tbody><?php foreach($staff as $s): ?><tr><td><?=h((string)$s['staff_code'])?></td><td><?=h((string)$s['full_name'])?><?php if(glIsSampleStaff((string)$s['staff_code'])):?><br><small>Sample staff</small><?php endif;?></td><td><?=h((string)$s['job_title'])?></td><td><?=h((string)($s['departments']??'Not assigned'))?></td><td><?=h((string)($s['phone']??''))?></td><td><?=h((string)($s['email']??''))?></td><td><?=h(substr((string)($s['start_time']??'—'),0,5).' → '.substr((string)($s['end_time']??'—'),0,5))?><br><?=h(glHours($s['start_time'],$s['end_time']))?></td><td><?=money($s['monthly_salary']??0)?></td><td><?=h((string)$s['employment_status'])?></td><td><a href="?edit=<?=(int)$s['id']?>#staff-form">Edit</a> · <a href="greenleaf_payroll.php?staff_id=<?=(int)$s['id']?>#pay">Payroll</a> · <a href="staff_access.php?staff_id=<?=(int)$s['id']?>">Manage login</a></td></tr><?php endforeach; ?></tbody>
+        <tbody><?php foreach($staff as $s): ?><tr><td><?=h((string)$s['staff_code'])?></td><td><?=h((string)$s['full_name'])?><?php if(glIsSampleStaff((string)$s['staff_code'])):?><br><small>Sample staff</small><?php endif;?></td><td><?=h((string)$s['job_title'])?></td><td><?=h((string)($s['departments']??'Not assigned'))?></td><td><?=h((string)($s['phone']??''))?></td><td><?=h((string)($s['email']??''))?></td><td><?=h(substr((string)($s['start_time']??'—'),0,5).' → '.substr((string)($s['end_time']??'—'),0,5))?><br><?=h(glHours($s['start_time'],$s['end_time']))?></td><td><?=money($s['monthly_salary']??0)?></td><td><?=h((string)$s['employment_status'])?></td><td><a href="?edit=<?=(int)$s['id']?>#staff-form">Edit</a> · <a href="greenleaf_payroll.php?staff_id=<?=(int)$s['id']?>#pay">Payroll</a><?php if(glStaffPortalEnabled()):?> · <a href="staff_access.php?staff_id=<?=(int)$s['id']?>">Manage login</a><?php endif;?></td></tr><?php endforeach; ?></tbody>
     </table></div><?php endif; ?>
 </section>
 </div></div><script src="greenleaf_admin_tools.js?v=2" defer></script>

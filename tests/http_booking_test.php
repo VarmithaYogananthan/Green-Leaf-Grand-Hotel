@@ -476,7 +476,10 @@ try {
     verifyHttp(request('booking.php?room_id='.$room['id'])['status']===303,'anonymous booking requires auth');
     verifyHttp(str_contains(request('activities.php')['body'],'Swimming Pool') && str_contains(request('rooms.php')['body'],'Swimming Pool'),'swimming pool shown in directory');
     verifyHttp(request('booking.php',['room_id'=>$room['id'],'check_in'=>$in,'check_out'=>$out,'guests'=>1,'csrf'=>'bad'],$sid)['status']===403,'invalid form token rejected');
-    verifyHttp(request('booking.php',['room_id'=>$room['id'],'check_in'=>$in,'check_out'=>$out,'guests'=>1,'csrf'=>$csrf],$sid)['location']==='booking_activities.php','stay selection');
+    $single=request('bookroom.php?id='.$room['id'],null,$sid)['body'];
+    foreach(['contact_name','contact_email','contact_phone','check_in','check_out','guests'] as $field)verifyHttp(str_contains($single,'name="'.$field.'"'),'one reservation form contains '.$field);
+    verifyHttp(str_contains(request('booking.php',['room_id'=>$room['id'],'check_in'=>$in,'check_out'=>$out,'guests'=>1,'contact_phone'=>'123','csrf'=>$csrf],$sid)['body'],'Enter a valid mobile number'),'invalid contact stays on the booking form');
+    verifyHttp(request('booking.php',['room_id'=>$room['id'],'check_in'=>$in,'check_out'=>$out,'guests'=>1,'contact_name'=>'Booking contact snapshot','contact_phone'=>$testPhone,'csrf'=>$csrf],$sid)['location']==='booking_activities.php','stay and contact selection');
     $contact=request('booking.php?room_id='.$room['id'],null,$sid);
     verifyHttp(str_contains($contact['body'],$account['email']) && str_contains($contact['body'],customerPhone($testPhone)),'guest contact displayed');
     $picker=request('booking_activities.php',null,$sid);
@@ -492,13 +495,14 @@ try {
     verifyHttp(substr_count($edited['body'],' checked>')===2,'returning to activities retains both selections');
     $review=request('booking_payment.php',null,$sid);
     verifyHttp($review['status']===200 && preg_match('/name="quoted_total" value="([0-9.]+)"/',$review['body'],$m)===1,'server quote displayed');
+    verifyHttp(str_contains($review['body'],'Booking contact snapshot')&&!str_contains($review['body'],'name="contact_phone"')&&!str_contains($review['body'],'name="contact_name"'),'review uses saved contact without a second editable form');
     $quote=$m[1];
     // Existing local phone formats must still reserve a room and be usable for SMS.
     $pdo->prepare('UPDATE hms_users SET phone=? WHERE id=?')->execute([$testPhone,$users[0]]);
     $tampered=request('booking_payment.php',['csrf'=>$csrf,'quoted_total'=>'0.01'],$sid);
     verifyHttp($tampered['status']===200 && str_contains($tampered['body'],'Prices changed'),'tampered bill rejected');
     $id=followBooking(request('booking_payment.php',['csrf'=>$csrf,'quoted_total'=>$quote],$sid));$ids[]=$id;
-    verifyHttp(booking($id)['guest_phone']===customerPhone($testPhone),'international SMS destination saved');
+    verifyHttp(booking($id)['guest_phone']===customerPhone($testPhone)&&booking($id)['guest_name']==='Booking contact snapshot','international SMS destination and customer contact snapshot saved');
     verifyHttp(count(bookingExtras($id))===2 && booking($id)['status']==='held','booking and activity snapshot stored');
     $deskPage=request('admin_dashboard.php?calendar_date='.$in.'&room_search='.rawurlencode((string)$room['room_number']),null,$admin);
     verifyHttp($deskPage['status']===200 && str_contains($deskPage['body'],'desk-slot held') && str_contains($deskPage['body'],'admin_dashboard.php?booking='.$id.'#gl-bookings'),'active hold displayed in week calendar and links to booking');
@@ -507,7 +511,10 @@ try {
     $prefill=request('admin_dashboard.php?room='.$room['id'].'&arrival='.$in,null,$admin);
     verifyHttp($prefill['status']===200 && str_contains($prefill['body'],'value="'.$room['id'].'" selected') && str_contains($prefill['body'],'name="check_in" required min="'.$in.'" value="'.$in.'"'),'calendar available slot preselects room and dates');
 
-    verifyHttp(str_contains(request($roomLink,null,$other)['body'],'Not available for these dates'),'active hold blocks other guests');
+    $blocked=request($roomLink,null,$other)['body'];
+    verifyHttp(str_contains($blocked,'Not available for these dates')&&str_contains($blocked,'Next available for this stay:'),'active hold blocks other guests and displays next date');
+    $catalogue=request('rooms.php?check_in='.$in.'&check_out='.$out,null,$other)['body'];
+    verifyHttp(str_contains($catalogue,'Not available')&&str_contains($catalogue,'Next available for this stay:'),'catalogue shows blocked and next available dates');
     verifyHttp(str_contains(request($roomLink,null,$sid)['body'],'Resume your booking'),'hold owner can resume');
     verifyHttp(str_contains(request('booking.php',['room_id'=>$room['id'],'check_in'=>$in,'check_out'=>$out,'guests'=>1,'csrf'=>$otherCsrf],$other)['body'],'Room not available for these dates'),'server rejects occupied room');
     verifyHttp(request('booking_details.php?id='.$id,null,$other)['status']===403,'other guest cannot read reservation');
@@ -518,7 +525,7 @@ try {
     $path='payment.php?id='.$id;
     verifyHttp($payments['status']===200 && str_contains($payments['body'],'Normal payment at reception') && str_contains($payments['body'],'PayHere demo'),'payment choices');
     verifyHttp(str_contains(request($path,null,$sid)['body'],'Test card details'),'guest demo card preview');
-    foreach (['Visa','Mastercard','Amex','Discover','JCB','UnionPay','Diners Club','Maestro','Bank transfer','Online payment'] as $option) {
+    foreach (['Visa','Mastercard','Credit card','Debit card','Amex','Discover','JCB','UnionPay','Diners Club','Maestro','Bank transfer','Online payment'] as $option) {
         verifyHttp(str_contains($payments['body'],$option),'missing '.$option);
     }
     verifyHttp(request($path,null,$other)['status']===403,'private demo');
@@ -530,6 +537,7 @@ try {
     verifyHttp(booking($id)['status']==='held','other guest cannot confirm');
     request('customer_booking_action.php',['csrf'=>$csrf,'booking_id'=>$id,'action'=>'pay_at_reception'],$sid);
     verifyHttp(booking($id)['status']==='confirmed' && paidAmount($id)===0.0,'reception confirmation is unpaid');
+    verifyHttp(str_contains(request($path,null,$sid)['body'],'Choose payment method'),'confirmed unpaid reservation can still choose demo payment');
     verifyHttp(request('admin_action.php',['csrf'=>$csrf,'booking_id'=>$id,'action'=>'checkin'],$sid)['location']==='admin_login.php','customer cannot use admin check-in');
     verifyHttp(request('admin_action.php',['csrf'=>$adminCsrf,'booking_id'=>$id,'action'=>'checkin','id_checked'=>'1'],$admin)['location']==='admin_dashboard.php#gl-bookings','check-in returns to bookings');
     verifyHttp($pdo->query("SELECT detail FROM hms_audit WHERE action='checkin' AND booking_id=".(int)$id)->fetchColumn()==='ID checked in person','record verification without ID number');
@@ -548,6 +556,8 @@ try {
     verifyHttp(booking($id)['status']==='completed' && pendingRefundAmount($id)===0.0,'completed payment protected');
     $receipt=request('booking_details.php?id='.$id,null,$sid);
     verifyHttp($receipt['status']===200 && str_contains($receipt['body'],'Itemized bill') && str_contains($receipt['body'],'COMPLETED') && !str_contains($receipt['body'],'Cancel reservation</button>'),'completed receipt and no cancel button');
+    $customerDashboard=request('mybooking.php',null,$sid)['body'];
+    verifyHttp(str_contains($customerDashboard,'Customer dashboard')&&str_contains($customerDashboard,'Submit complaint')&&str_contains($customerDashboard,'Review room')&&str_contains($customerDashboard,'Review hotel'),'customer dashboard shows reviews and complaints');
     verifyHttp(request('payhere_notify.php',[])['status']===400,'malformed gateway HTTP request rejected');
     verifyHttp(request('cli/check_integrations.php')['status']===404 && request('tests/http_booking_test.php')['status']===404,'private scripts blocked');
     $demoData=['room_id'=>$room['id'],'user_id'=>$users[0],'guest_name'=>'Test guest','guest_email'=>'demo@example.invalid','guest_phone'=>'+94770000000','source'=>'website','check_in'=>$out,'check_out'=>(new DateTimeImmutable($out))->modify('+1 day')->format('Y-m-d'),'guests'=>1,'services'=>array_column($services,'id')];
@@ -570,7 +580,8 @@ try {
         foreach (['Green Leaf Grand','Check-in: '.$out,'Check-out: '.$demoData['check_out'],'Room: '.$room['room_number'],'Total bill: '.money($quote),'Net paid: '.money($quote),$label,$services[0]['name'],$services[1]['name']] as $expected) {
             verifyHttp(str_contains($message,$expected),'booking notification contains '.$expected);
         }
-        verifyHttp(str_contains($receipt['body'],'Your room is booked at Green Leaf Grand') && str_contains($receipt['body'],$label),'confirmation and payment method visible');
+        verifyHttp(str_contains($receipt['body'],'Your room is booked at Green Leaf Grand') && str_contains($receipt['body'],'Thank you, Test guest!') && str_contains($receipt['body'],$label) && str_contains($receipt['body'],'Receipt email'),'thank-you receipt and full booking contact/payment history visible');
+        verifyHttp(request($path,null,$sid)['location']==='booking_details.php?id='.$id,'paid reservation redirects back to receipt');
         $notices=$pdo->prepare("SELECT channel,status FROM hms_notifications WHERE booking_id=? AND event_name='confirmed'");
         $notices->execute([$id]);
         $statuses=$notices->fetchAll(PDO::FETCH_KEY_PAIR);
@@ -594,6 +605,18 @@ try {
             verifyHttp(booking($id)['status']==='cancelled' && demoLedger($id)['net']===0.0 && demoLedger($id)['refunded']===(float)$quote && refundAmount($id)===0.0,'full demo refund only once');
         }
     }
+    // Expired holds cannot be revived by refreshing a payment URL.
+    $later=(new DateTimeImmutable($out))->modify('+5 days')->format('Y-m-d');
+    $laterEnd=(new DateTimeImmutable($later))->modify('+1 day')->format('Y-m-d');
+    $expired=createBooking(array_replace($demoData,['check_in'=>$later,'check_out'=>$laterEnd]));$ids[]=$expired;
+    $pdo->prepare("UPDATE hms_bookings SET hold_expires_at=UTC_TIMESTAMP()-INTERVAL 1 SECOND WHERE id=?")->execute([$expired]);
+    $expiredPage=request('payment.php?id='.$expired,null,$sid);
+    verifyHttp(str_contains($expiredPage['body'],'Room hold expired')&&str_contains($expiredPage['body'],'Choose dates again')&&booking($expired)['status']==='expired','expired hold gets recovery screen and cannot be paid');
+    $prepay=createBooking(array_replace($demoData,['check_in'=>$later,'check_out'=>$laterEnd]));$ids[]=$prepay;
+    request('customer_booking_action.php',['csrf'=>$csrf,'booking_id'=>$prepay,'action'=>'pay_at_reception'],$sid);
+    $prequote=number_format((float)booking($prepay)['total_amount'],2,'.','');
+    $success=request('payment.php?id='.$prepay,['csrf'=>$csrf,'method'=>'credit','result'=>'success','quote'=>$prequote],$sid);
+    verifyHttp($success['location']==='booking_details.php?id='.$prepay&&count(demoLedger($prepay)['rows'])===1&&demoLedger($prepay)['rows'][0]['method']==='Credit card'&&paidAmount($prepay)===0.0,'confirmed unpaid balance can be settled with separate credit card demo');
     require_once dirname(__DIR__).'/parking-bays.php';
     $parkingId=(int)$pdo->query("SELECT id FROM hms_services WHERE code='parking' AND is_active=1")->fetchColumn();
     verifyHttp($parkingId>0,'parking service available');

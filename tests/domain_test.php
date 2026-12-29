@@ -48,3 +48,12 @@ check(glDeskAvailability([['id'=>1,'is_active'=>1],['id'=>2,'is_active'=>1],['id
 echo "Front desk calendar domain tests passed\n";
 
 require __DIR__.'/property_profile_test.php';
+
+require_once dirname(__DIR__).'/greenleaf_availability.php';
+check(glNextStay('2027-01-01','2027-01-03',[
+    ['check_in'=>'2027-01-01','check_out'=>'2027-01-03'],
+    ['check_in'=>'2027-01-04','check_out'=>'2027-01-06'],
+    ['check_in'=>'2027-01-08','check_out'=>'2027-01-09']
+])==='2027-01-06','next availability skips a gap too short for the requested stay');
+check(glNextStay('2027-01-03','2027-01-04',[['check_in'=>'2027-01-01','check_out'=>'2027-01-03']])==='2027-01-03','checkout day is available for new night');
+echo "Guest next-availability tests passed\n";
