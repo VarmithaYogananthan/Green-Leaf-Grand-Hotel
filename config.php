@@ -79,7 +79,7 @@ if (!is_array($cfg) || empty($cfg['db_name']) || empty($cfg['db_user']) || $cfg[
     http_response_code(503); exit('Configure the hotel database credentials and a random JWT secret first.');
 }
 try {
-    $pdo = new PDO('mysql:host='.$cfg['db_host'].';port='.(int)($cfg['db_port']??3306).';dbname='.$cfg['db_name'].';charset=utf8mb4', $cfg['db_user'], $cfg['db_pass'], [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES=>false]);
+    $pdo = new PDO('mysql:host='.$cfg['db_host'].';port='.(int)($cfg['db_port']??3306).';dbname='.$cfg['db_name'].';charset=utf8mb4', $cfg['db_user'], $cfg['db_pass'], [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC, PDO::ATTR_CASE=>PDO::CASE_LOWER, PDO::ATTR_EMULATE_PREPARES=>false]);
     $pdo->exec("SET time_zone = '+00:00'");
 } catch (Throwable $e) {
     error_log('Hotel database connection failed: '.$e->getMessage());

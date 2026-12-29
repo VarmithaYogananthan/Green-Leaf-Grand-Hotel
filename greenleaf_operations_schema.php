@@ -57,7 +57,7 @@ function glOperationsSchema(PDO $pdo): void {
     if(!$q->fetch())$pdo->exec("ALTER TABLE gl_staff_leave_requests ADD decision_role ENUM('admin','manager') NULL");
     $q=$pdo->query("SHOW COLUMNS FROM gl_guest_request_events LIKE 'actor_role'");
     $actor=$q->fetch();
-    if(!str_contains((string)($actor['Type']??''),"'manager'"))$pdo->exec("ALTER TABLE gl_guest_request_events MODIFY actor_role ENUM('customer','admin','staff','manager') NOT NULL");
+    if(!str_contains((string)($actor['type']??$actor['Type']??''),"'manager'"))$pdo->exec("ALTER TABLE gl_guest_request_events MODIFY actor_role ENUM('customer','admin','staff','manager') NOT NULL");
     // Only current parking catalogue changes. Historical booked amounts and receipts are immutable.
     $pdo->exec("UPDATE hms_services SET price=0,billing_unit='per_booking' WHERE LOWER(TRIM(code))='parking' OR LOWER(TRIM(name))='parking'");
 }

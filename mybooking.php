@@ -4,12 +4,14 @@ $u=requireCustomer();
 expireDueHolds(100);
 $q=$pdo->prepare('SELECT b.*,r.room_name,r.room_number FROM hms_bookings b JOIN hms_rooms r ON r.id=b.room_id WHERE b.user_id=? ORDER BY b.id DESC');
 $q->execute([$u['id']]);$bookings=$q->fetchAll();
-$live=['held','confirmed','checked_in','checkout_pending'];
+// This is a display-only classification; never modify an unverified booking in the database.
+foreach($bookings as &$bookingRow){$bookingRow['status']=glBookingStatus($bookingRow)??'needs_review';}unset($bookingRow);
+$live=['held','confirmed','checked_in','checkout_pending','needs_review'];
 $filters=['all'=>'All bookings','current'=>'Active & upcoming','past'=>'Past & closed'];
 $view=is_string($_GET['view']??null)&&isset($filters[$_GET['view']])?$_GET['view']:'all';
 $counts=['all'=>count($bookings),'current'=>count(array_filter($bookings,fn($b)=>in_array($b['status'],$live,true)))];$counts['past']=$counts['all']-$counts['current'];
 $visible=array_filter($bookings,fn($b)=>$view==='all'||($view==='current')===in_array($b['status'],$live,true));
-$labels=['held'=>'Room on hold','confirmed'=>'Confirmed','checked_in'=>'Checked in','checkout_pending'=>'Checkout pending','completed'=>'Completed','cancelled'=>'Cancelled','expired'=>'Expired'];
+$labels=['held'=>'Room on hold','confirmed'=>'Confirmed','checked_in'=>'Checked in','checkout_pending'=>'Checkout pending','completed'=>'Completed','cancelled'=>'Cancelled','expired'=>'Expired','needs_review'=>'Needs reception review'];
 $roomReviews=[];$hotelReviews=[];
 $q=$pdo->prepare('SELECT booking_id FROM hms_reviews WHERE user_id=?');$q->execute([$u['id']]);$roomReviews=array_fill_keys($q->fetchAll(PDO::FETCH_COLUMN),true);
 $q=$pdo->prepare('SELECT booking_id FROM hms_hotel_reviews WHERE user_id=?');$q->execute([$u['id']]);$hotelReviews=array_fill_keys($q->fetchAll(PDO::FETCH_COLUMN),true);

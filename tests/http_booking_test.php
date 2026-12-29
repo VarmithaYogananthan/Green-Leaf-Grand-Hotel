@@ -722,6 +722,44 @@ try {
     verifyHttp(request('booking_payment.php',null,$sid)['location']==='payment.php?id='.$id,'recover active hold');
     $pdo->prepare("UPDATE hms_bookings SET status='cancelled' WHERE id=?")->execute([$id]);
     verifyHttp(!in_array('P30',parkingTaken($start,$end),true),'cancel releases space');
+    // Exercise the older WAMP column-label casing through a complete payment flow.
+    // This script can run only against the disposable CI environment (checked above).
+    $enum="ENUM('held','confirmed','checked_in','checkout_pending','completed','cancelled','expired')";
+    $pdo->exec("ALTER TABLE hms_bookings CHANGE COLUMN status Status {$enum} NULL, CHANGE COLUMN hold_expires_at Hold_Expires_At DATETIME NULL");
+    $legacyId=0;$unknownId=0;
+    try {
+        $column=$pdo->query("SELECT column_name FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='hms_bookings' AND LOWER(column_name)='status'")->fetchColumn();
+        verifyHttp($column==='Status','test database has actual legacy uppercase column label');
+        $legacyStart=(new DateTimeImmutable($out))->modify('+30 days')->format('Y-m-d');
+        $legacyEnd=(new DateTimeImmutable($legacyStart))->modify('+1 day')->format('Y-m-d');
+        $legacyData=array_replace($demoData,['check_in'=>$legacyStart,'check_out'=>$legacyEnd]);
+        $legacyId=createBooking($legacyData);$ids[]=$legacyId;
+        $legacy=booking($legacyId);
+        verifyHttp($legacy['status']==='held' && canConfirmAtReception($legacy,time()),'legacy casing resolves active hold');
+        $legacyPayment='payment.php?id='.$legacyId;
+        $page=request($legacyPayment,null,$sid);
+        verifyHttp($page['status']===200 && str_contains($page['body'],'Choose payment method') && str_contains($page['body'],'Visa') && str_contains($page['body'],'</html>'),'legacy booking displays full payment methods');
+        $legacyQuote=number_format((float)$legacy['total_amount'],2,'.','');
+        $result=request($legacyPayment,['csrf'=>$csrf,'method'=>'visa','result'=>'success','quote'=>$legacyQuote],$sid);
+        verifyHttp($result['location']==='booking_details.php?id='.$legacyId && booking($legacyId)['status']==='confirmed' && count(demoLedger($legacyId)['rows'])===1 && paidAmount($legacyId)===0.0,'legacy booking succeeds using demo only');
+        // A genuinely missing status is different from a mixed-case column label.
+        $otherStart=(new DateTimeImmutable($legacyEnd))->modify('+1 day')->format('Y-m-d');
+        $otherEnd=(new DateTimeImmutable($otherStart))->modify('+1 day')->format('Y-m-d');
+        $unknownId=createBooking(array_replace($legacyData,['check_in'=>$otherStart,'check_out'=>$otherEnd]));$ids[]=$unknownId;
+        $pdo->prepare('UPDATE hms_bookings SET status=NULL WHERE id=?')->execute([$unknownId]);
+        $unknownPath='payment.php?id='.$unknownId;
+        $page=request($unknownPath,null,$sid);
+        verifyHttp($page['status']===409 && str_contains($page['body'],'Reservation needs review') && str_contains($page['body'],'Contact reception') && str_contains($page['body'],'</html>') && !str_contains($page['body'],'Choose payment method'),'missing status returns a complete safe recovery page');
+        verifyHttp(request($unknownPath,['csrf'=>$csrf,'method'=>'visa','result'=>'success','quote'=>$legacyQuote],$sid)['status']===409 && !demoLedger($unknownId)['rows'] && paidAmount($unknownId)===0.0 && booking($unknownId)['status']===null,'invalid status cannot collect payment or auto-confirm');
+        verifyHttp(request('booking_details.php?id='.$unknownId,null,$sid)['status']===409,'invalid status receipt routes to review');
+        verifyHttp(str_contains(request('dashboard.php',null,$sid)['body'],'Needs reception review'),'customer history labels unknown status');
+        require_once dirname(__DIR__).'/greenleaf_availability.php';
+        verifyHttp(occupied($pdo,(int)$room['id'],$otherStart,$otherEnd) && isset(glBookedRooms($pdo,$otherStart,$otherEnd)[(int)$room['id']]),'unknown status blocks double booking until reviewed');
+    } finally {
+        // Only the synthetic invalid record is restored, then the test schema is reverted.
+        if($unknownId>0)$pdo->prepare("UPDATE hms_bookings SET status='cancelled' WHERE id=?")->execute([$unknownId]);
+        $pdo->exec("ALTER TABLE hms_bookings CHANGE COLUMN Status status {$enum} NOT NULL, CHANGE COLUMN Hold_Expires_At hold_expires_at DATETIME NULL");
+    }
     echo "Admin Pro staff, access control, actual/demo salary, duplicate/overpayment protection, attendance and search tests passed.\n";
     echo "Authenticated HTTP reservation, activities, price integrity, access controls, checkout and receipt tests passed.\n";
 } finally {

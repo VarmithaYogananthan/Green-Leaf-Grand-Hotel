@@ -151,8 +151,12 @@ function validateDates(string $cin,string $cout): int {
     return $n;
 }
 function activeRoom(int $id): ?array { global $pdo; $q=$pdo->prepare('SELECT * FROM hms_rooms WHERE id=? AND is_active=1');$q->execute([$id]);return $q->fetch()?:null; }
+// Unknown legacy statuses must not silently make a room available for a second booking.
+function glBlockingBookingSql(): string {
+    return "(status IS NULL OR status NOT IN ('held','confirmed','checked_in','checkout_pending','completed','cancelled','expired') OR status IN ('confirmed','checked_in','checkout_pending','completed') OR (status='held' AND hold_expires_at>UTC_TIMESTAMP()))";
+}
 function occupied(PDO $pdo, int $roomId,string $cin,string $cout): bool {
-    $q=$pdo->prepare("SELECT id FROM hms_bookings WHERE room_id=? AND check_in < ? AND check_out > ? AND (status IN ('confirmed','checked_in','checkout_pending','completed') OR (status='held' AND hold_expires_at>UTC_TIMESTAMP())) LIMIT 1 FOR UPDATE");
+    $q=$pdo->prepare("SELECT id FROM hms_bookings WHERE room_id=? AND check_in < ? AND check_out > ? AND ".glBlockingBookingSql()." LIMIT 1 FOR UPDATE");
     $q->execute([$roomId,$cout,$cin]); return $q->fetchColumn()!==false;
 }
 // Simulations never insert gateway receipts, cash receipts or provider refunds.
@@ -245,6 +249,19 @@ function paidAmount(int $bookingId): float { global $pdo; $q=$pdo->prepare("SELE
 function refundAmount(int $bookingId): float { global $pdo; $q=$pdo->prepare("SELECT COALESCE(SUM(r.amount),0) FROM hms_refunds r JOIN hms_payments p ON p.id=r.payment_id WHERE p.booking_id=? AND r.status='refunded'");$q->execute([$bookingId]);return round((float)$q->fetchColumn(),2); }
 function booking(int $id): ?array {global $pdo; $q=$pdo->prepare('SELECT b.*,r.room_number,r.room_name FROM hms_bookings b JOIN hms_rooms r ON r.id=b.room_id WHERE b.id=?');$q->execute([$id]);return $q->fetch()?:null;}
 function viewBooking(int $id): array { $b=booking($id); if (!$b) errorPage('Not found','Booking does not exist.',404);$u=requireGuest();if ($u['role']!=='admin' && (int)$b['user_id']!==(int)$u['id']) errorPage('Forbidden','Not your booking.',403);return $b; }
+// Called only after viewBooking has verified the owning customer or administrator.
+function glBookingReviewPage(array $booking): never {
+    $id=(int)($booking['id']??0);
+    error_log('Booking status needs review for reservation ID '.$id.' (missing or unsupported status).');
+    if ((int)($_SESSION['payment_resume']??0)===$id) unset($_SESSION['payment_resume'],$_SESSION['flash']);
+    http_response_code(409);
+    uiHeader('Reservation needs review');
+    echo '<section class="panel"><h1>Reservation needs review</h1><p><strong>Reference:</strong> '.h((string)($booking['reference']??'')).' · Room '.h((string)($booking['room_number']??'')).'</p><div class="alert error" role="alert">The reservation status could not be verified. Payment is disabled until reception checks this record.</div><p>No new payment has been collected by this request. Any existing payment records are unchanged.</p><div class="actions">';
+    if (defined('GL_ADMIN_SESSION')&&GL_ADMIN_SESSION) echo '<a class="btn" href="admin_dashboard.php#gl-bookings">Back to bookings</a>';
+    else echo '<a class="btn" href="dashboard.php">My dashboard</a><a class="btn muted" href="contact.php">Contact reception</a>';
+    echo '</div></section>';
+    uiFooter();exit;
+}
 function expireDueHolds(int $limit=100,?int $bookingId=null): int {
     global $pdo;
     $q=$pdo->prepare("SELECT id FROM hms_bookings WHERE status='held' AND (hold_expires_at IS NULL OR hold_expires_at <= UTC_TIMESTAMP())".($bookingId!==null?' AND id=?':'')." ORDER BY id LIMIT ".max(1,min(1000,$limit)));
