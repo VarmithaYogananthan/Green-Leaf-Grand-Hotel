@@ -222,3 +222,15 @@ CREATE TABLE IF NOT EXISTS gl_manager_audit (
  action VARCHAR(60) NOT NULL,detail VARCHAR(255) NOT NULL DEFAULT '',created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
  INDEX gl_manager_audit_staff(staff_id,created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+
+-- Staff self-registration: no enabled account until verified admin approval.
+CREATE TABLE IF NOT EXISTS gl_staff_applications (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ full_name VARCHAR(150) NOT NULL,email VARCHAR(190) NOT NULL UNIQUE,phone VARCHAR(30) NOT NULL,
+ requested_role VARCHAR(100) NOT NULL,requested_department VARCHAR(30) NOT NULL,
+ password_hash VARCHAR(255) NULL,status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+ staff_id BIGINT UNSIGNED NULL,decision_note VARCHAR(500) NOT NULL DEFAULT '',decided_by BIGINT UNSIGNED NULL,
+ created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,decided_at DATETIME NULL,
+ INDEX gl_application_queue(status,created_at),FOREIGN KEY(staff_id) REFERENCES hms_staff(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

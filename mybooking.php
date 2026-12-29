@@ -1,5 +1,5 @@
 <?php
-require __DIR__.'/config.php';
+require_once __DIR__.'/config.php';
 $u=requireCustomer();
 expireDueHolds(100);
 $q=$pdo->prepare('SELECT b.*,r.room_name,r.room_number FROM hms_bookings b JOIN hms_rooms r ON r.id=b.room_id WHERE b.user_id=? ORDER BY b.id DESC');
@@ -13,13 +13,13 @@ $labels=['held'=>'Room on hold','confirmed'=>'Confirmed','checked_in'=>'Checked 
 $roomReviews=[];$hotelReviews=[];
 $q=$pdo->prepare('SELECT booking_id FROM hms_reviews WHERE user_id=?');$q->execute([$u['id']]);$roomReviews=array_fill_keys($q->fetchAll(PDO::FETCH_COLUMN),true);
 $q=$pdo->prepare('SELECT booking_id FROM hms_hotel_reviews WHERE user_id=?');$q->execute([$u['id']]);$hotelReviews=array_fill_keys($q->fetchAll(PDO::FETCH_COLUMN),true);
-uiHeader('Customer dashboard');
+uiHeader('My dashboard');
 ?>
-<div class="gl-guest-heading"><div><p class="gl-eyebrow">Guest account</p><h1>Customer dashboard</h1><p>Welcome, <?=h($u['name'])?>. Manage your bookings, receipts and stay requests.</p></div><div class="actions"><a class="btn muted" href="guest_requests.php?type=complaint">Submit complaint</a><a class="btn muted" href="guest_requests.php">Service requests</a><a class="btn" href="rooms.php">Book another room</a></div></div>
+<div class="gl-guest-heading"><div><p class="gl-eyebrow">Guest account</p><h1>My dashboard</h1><p>Welcome, <?=h($u['name'])?>. Manage your bookings, receipts and stay requests.</p></div><div class="actions"><a class="btn muted" href="guest_requests.php?type=complaint">Submit complaint</a><a class="btn muted" href="guest_requests.php">Service requests</a><a class="btn" href="rooms.php">Book another room</a></div></div>
 <nav class="gl-booking-tabs" aria-label="Filter reservations">
-<?php foreach($filters as $key=>$label):?><a href="mybooking.php?view=<?=h($key)?>"<?=$view===$key?' aria-current="page"':''?>><?=h($label)?> <span><?=$counts[$key]?></span></a><?php endforeach;?>
+<?php foreach($filters as $key=>$label):?><a href="dashboard.php?view=<?=h($key)?>"<?=$view===$key?' aria-current="page"':''?>><?=h($label)?> <span><?=$counts[$key]?></span></a><?php endforeach;?>
 </nav>
-<?php if(!$visible):?><div class="panel gl-booking-empty"><h2><?= $counts['all']?'No reservations in this category':'Your next stay starts here' ?></h2><p><?= $counts['all']?'Choose another filter to view reservations.':'You have not booked a room yet. Explore our rooms to plan your stay.' ?></p><a class="btn" href="<?=$counts['all']?'mybooking.php':'rooms.php'?>"><?=$counts['all']?'View all bookings':'Explore rooms'?></a></div><?php endif;?>
+<?php if(!$visible):?><div class="panel gl-booking-empty"><h2><?= $counts['all']?'No reservations in this category':'Your next stay starts here' ?></h2><p><?= $counts['all']?'Choose another filter to view reservations.':'You have not booked a room yet. Explore our rooms to plan your stay.' ?></p><a class="btn" href="<?=$counts['all']?'dashboard.php':'rooms.php'?>"><?=$counts['all']?'View all bookings':'Explore rooms'?></a></div><?php endif;?>
 <div class="gl-reservation-list">
 <?php foreach($visible as $b):$status=(string)$b['status'];?>
 <article class="gl-reservation-card">
@@ -38,3 +38,4 @@ uiHeader('Customer dashboard');
 <?php endforeach;?>
 </div>
 <?php uiFooter(); ?>
+

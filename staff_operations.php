@@ -5,7 +5,7 @@ require_once __DIR__.'/greenleaf_operations.php';
 require_once __DIR__.'/greenleaf_manager.php';
 $staff=glRequireStaff($pdo);$id=(int)$staff['id'];
 $view=($_GET['view']??'leave')==='work'?'work':'leave';
-$error='';$rows=[];$ready=true;
+$error='';$rows=[];$demoDuties=[];$ready=true;
 if($_SERVER['REQUEST_METHOD']==='POST'){
     verifyCsrf();
     try{
@@ -21,13 +21,17 @@ try{
     if($view==='leave'){$q=$pdo->prepare('SELECT * FROM gl_staff_leave_requests WHERE staff_id=? ORDER BY id DESC');}
     else{$q=$pdo->prepare("SELECT gr.*,b.reference,b.status AS booking_status,r.room_number FROM gl_guest_requests gr JOIN hms_bookings b ON b.id=gr.booking_id JOIN hms_rooms r ON r.id=b.room_id WHERE gr.assigned_staff_id=? AND gr.request_type<>'complaint' ORDER BY CASE WHEN gr.status IN ('assigned','in_progress') THEN 0 ELSE 1 END,FIELD(gr.priority,'urgent','high','normal'),gr.id DESC");}
     $q->execute([$id]);$rows=$q->fetchAll();
+    if($view==='work'&&glIsSampleStaff((string)$staff['staff_code'])){
+        $q=$pdo->prepare("SELECT service_name,starts_at,ends_at,work_description,shift_status FROM hms_staff_shifts WHERE staff_id=? AND work_description LIKE 'DEMO STAFF %' ORDER BY starts_at DESC LIMIT 30");
+        $q->execute([$id]);$demoDuties=$q->fetchAll();
+    }
 }catch(Throwable $e){$ready=false;$error=glOpError($e);}
 glStaffPortalHeader($view==='leave'?'My leave':'My work',true);
 ?>
 <link rel="stylesheet" href="assets/hotel-operations.css">
 <div class="staff-layout">
 <aside class="staff-nav"><strong>Staff portal</strong><nav aria-label="Staff sections">
-<?php foreach(['overview'=>'Overview','shifts'=>'My shifts','attendance'=>'My attendance','salary'=>'My salary','profile'=>'My profile'] as $k=>$label):?><a href="staff_dashboard.php?view=<?=h($k)?>"><?=h($label)?></a><?php endforeach;?>
+<?php foreach(['overview'=>'Overview','shifts'=>'My shifts','attendance'=>'My attendance','salary'=>'My salary','profile'=>'My profile'] as $k=>$label):?><a href="dashboard.php?view=<?=h($k)?>"><?=h($label)?></a><?php endforeach;?>
 <a href="staff_operations.php?view=leave" <?=$view==='leave'?'aria-current="page"':''?>>My leave</a>
 <a href="staff_operations.php?view=work" <?=$view==='work'?'aria-current="page"':''?>>My work</a>
 </nav></aside>
@@ -52,6 +56,7 @@ glStaffPortalHeader($view==='leave'?'My leave':'My work',true);
 </article><?php endforeach;?></section>
 <?php elseif($ready):?>
 <div class="staff-metrics"><?php foreach(['assigned','in_progress','resolved'] as $status):?><div class="staff-metric"><small><?=h(glOpLabel($status))?></small><strong><?=count(array_filter($rows,fn($r)=>$r['status']===$status))?></strong></div><?php endforeach;?></div>
+<?php if($demoDuties):?><section class="panel"><h2>Demo duty assignments</h2><p>Sample work history only; no guest reservation or request is affected.</p><div class="table-scroll"><table><tr><th>Task</th><th>Planned time</th><th>Status</th></tr><?php foreach($demoDuties as $d):?><tr><td><?=h($d['work_description'])?></td><td><?=h($d['starts_at'].' – '.$d['ends_at'])?></td><td><?=h(glOpLabel($d['shift_status']))?></td></tr><?php endforeach;?></table></div></section><?php endif;?>
 <section class="panel"><h2>Work queue</h2><p>Start each assigned task, then record completion. The hotel and guest can see the progress.</p>
 <?php if(!$rows):?><p>No tasks are assigned to you.</p><?php endif;?>
 <?php foreach($rows as $r):?><article class="op-card"><div class="op-heading"><h3>#<?=(int)$r['id']?> · <?=h(glOpTypes()[$r['request_type']])?></h3><div><span class="op-status <?=h($r['priority'])?>"><?=h(glOpLabel($r['priority']))?></span> <span class="op-status <?=h($r['status'])?>"><?=h(glOpLabel($r['status']))?></span></div></div>

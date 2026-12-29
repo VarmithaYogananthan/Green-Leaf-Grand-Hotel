@@ -11,7 +11,7 @@ return [
     'hotel_contact_phone' => '', 'hotel_contact_landline' => '',
     'hotel_contact_email' => '', 'hotel_opening_hours' => '',
     'hotel_map_query' => '',
-    'staff_portal_enabled' => false, // Staff records remain in Admin; staff/manager sign-in is paused.
+    'staff_portal_enabled' => true, // Staff access requires administrator approval or provisioning.
     'local_payment_demo' => true, // Sandbox checkout on localhost only; false for live deployment.
     'allow_pay_at_reception' => true,
     'check_in_time' => '14:00', 'check_out_time' => '11:00', // Sri Lanka local time; set actual hotel policy.

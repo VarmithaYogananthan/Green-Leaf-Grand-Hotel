@@ -46,5 +46,7 @@ try {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     require_once __DIR__.'/greenleaf_operations_schema.php';
     glOperationsSchema($pdo);
+    require_once __DIR__ . '/greenleaf_staff_applications.php';
+    glStaffApplicationSchema($pdo);
     echo "Admin Pro, Staff Portal and Hotel Operations database tables are ready. Existing hotel data preserved.".PHP_EOL;
 } catch(Throwable $e) { fwrite(STDERR,"Database setup stopped: ".$e->getMessage().PHP_EOL);exit(1); }

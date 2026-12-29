@@ -321,6 +321,7 @@ uiHeader('Create account');
 
 <section class="panel signup-panel">
 
+    <?php if(glStaffPortalEnabled()):?><div class="actions" style="margin-bottom:18px"><a class="btn" aria-current="page" href="signup.php">Customer registration</a><a class="btn muted" href="staff_register.php">Staff registration</a></div><?php endif;?>
     <h1>Create guest account</h1>
 
     <p>Register for Green Leaf Grand Hotel.</p>

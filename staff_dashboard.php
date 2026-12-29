@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-require __DIR__.'/config.php';
+require_once __DIR__.'/config.php';
 require_once __DIR__.'/greenleaf_operations.php';
 require_once __DIR__.'/greenleaf_manager.php';
 $staff=glRequireStaff($pdo);$id=(int)$staff['id'];$sample=glIsSampleStaff((string)$staff['staff_code']);
@@ -14,7 +14,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         $action=is_string($_POST['action']??null)?$_POST['action']:'';
         glStaffClock($pdo,$staff,$action);
         flash($action==='check_in'?'Check-in recorded.':'Check-out recorded.','success');
-        redirect('staff_dashboard.php?view=attendance');
+        redirect((defined('GL_SHARED_DASHBOARD')?'dashboard.php':'staff_dashboard.php').'?view=attendance');
     }catch(Throwable $e){
         if(!($e instanceof DomainException))error_log('Staff clock: '.$e->getMessage());
         $error=$e instanceof DomainException?$e->getMessage():'Could not record attendance. Contact your administrator.';
@@ -60,11 +60,11 @@ if($view==='overview'){
     }catch(Throwable $e){error_log('Staff operations overview: '.$e->getMessage());}
 }
 $clockStatus=$open?'Checked in':($todayRecord?'Completed today':'Not checked in');
-glStaffPortalHeader('Staff dashboard',true);
+glStaffPortalHeader('My dashboard',true);
 ?>
 <div class="staff-layout">
     <aside class="staff-nav"><strong>Staff portal</strong><nav aria-label="Staff sections">
-        <?php foreach($views as $key=>$label):?><a href="staff_dashboard.php?view=<?=h($key)?>"<?=$view===$key?' aria-current="page"':''?>><?=h($label)?></a><?php endforeach;?>
+        <?php foreach($views as $key=>$label):?><a href="dashboard.php?view=<?=h($key)?>"<?=$view===$key?' aria-current="page"':''?>><?=h($label)?></a><?php endforeach;?>
         <a href="staff_operations.php?view=leave">My leave</a><a href="staff_operations.php?view=work">My work</a>
     </nav></aside>
     <div class="staff-main">
@@ -82,7 +82,7 @@ glStaffPortalHeader('Staff dashboard',true);
             <section class="panel"><h2>Today's shifts</h2>
                 <?php if(!$shifts):?><p>No shifts specifically assigned for today. Your default schedule is <?=h(substr((string)($profile['start_time']??'—'),0,5).' – '.substr((string)($profile['end_time']??'—'),0,5))?>.</p>
                 <?php else:?><div class="table-scroll"><table><thead><tr><th>Department</th><th>Starts</th><th>Ends</th><th>Status</th></tr></thead><tbody><?php foreach($shifts as $shift):?><tr><td><?=h(ucwords(str_replace('_',' ',$shift['service_name'])))?></td><td><?=h($shift['starts_at'])?></td><td><?=h($shift['ends_at'])?></td><td><?=h($shift['shift_status'])?></td></tr><?php endforeach;?></tbody></table></div><?php endif;?>
-                <p><a href="staff_dashboard.php?view=shifts">View all upcoming shifts</a></p>
+                <p><a href="dashboard.php?view=shifts">View all upcoming shifts</a></p>
             </section>
         <?php endif;?>
         <?php if(in_array($view,['overview','attendance'],true)):?>
@@ -90,7 +90,7 @@ glStaffPortalHeader('Staff dashboard',true);
                 <p><strong><?=h($clockStatus)?></strong> · <?=h($date->format('d M Y, H:i'))?> Sri Lanka time</p>
                 <?php if($open):?><p>Arrived: <?=h($open['arrived_at'])?></p><?php endif;?>
                 <?php if($open || !$todayRecord):?>
-                    <form method="post" action="staff_dashboard.php?view=attendance"><?=csrfInput()?>
+                    <form method="post" action="dashboard.php?view=attendance"><?=csrfInput()?>
                         <input type="hidden" name="action" value="<?=$open?'check_out':'check_in'?>">
                         <button><?=$open?'Check out now':'Check in now'?></button>
                     </form>
