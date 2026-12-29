@@ -122,5 +122,5 @@ uiHeader('Staff details');
         <tbody><?php foreach($staff as $s): ?><tr><td><?=h((string)$s['staff_code'])?></td><td><?=h((string)$s['full_name'])?><?php if(glIsSampleStaff((string)$s['staff_code'])):?><br><small>Sample staff</small><?php endif;?></td><td><?=h((string)$s['job_title'])?></td><td><?=h((string)($s['departments']??'Not assigned'))?></td><td><?=h((string)($s['phone']??''))?></td><td><?=h((string)($s['email']??''))?></td><td><?=h(substr((string)($s['start_time']??'—'),0,5).' → '.substr((string)($s['end_time']??'—'),0,5))?><br><?=h(glHours($s['start_time'],$s['end_time']))?></td><td><?=money($s['monthly_salary']??0)?></td><td><?=h((string)$s['employment_status'])?></td><td><a href="?edit=<?=(int)$s['id']?>#staff-form">Edit</a> · <a href="greenleaf_payroll.php?staff_id=<?=(int)$s['id']?>#pay">Payroll</a><?php if(glStaffPortalEnabled()):?> · <a href="staff_access.php?staff_id=<?=(int)$s['id']?>">Manage login</a><?php endif;?></td></tr><?php endforeach; ?></tbody>
     </table></div><?php endif; ?>
 </section>
-</div></div><script src="greenleaf_admin_tools.js?v=2" defer></script>
+</div></div>
 <?php uiFooter(); ?>

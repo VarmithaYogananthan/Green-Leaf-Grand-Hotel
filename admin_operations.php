@@ -143,5 +143,5 @@ $glAdminPage=$isLeave?'leave-requests':(['room_cleaning'=>'housekeeping','mainte
 </article><?php endforeach;?>
 <?php if($total>$limit):?><div class="op-pages"><?php if($page>1):?><a class="btn muted" href="<?=h(glOpPageLink($view,$filter,$type,$search,$page-1))?>">Previous</a><?php endif;?><span>Page <?=$page?> of <?=ceil($total/$limit)?></span><?php if($page*$limit<$total):?><a class="btn" href="<?=h(glOpPageLink($view,$filter,$type,$search,$page+1))?>">Next</a><?php endif;?></div><?php endif;?>
 <?php endif;?>
-</div></div><script src="greenleaf_admin_tools.js?v=2" defer></script>
+</div></div>
 <?php uiFooter();?>

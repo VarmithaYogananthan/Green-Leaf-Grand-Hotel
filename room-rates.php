@@ -43,5 +43,5 @@ uiHeader('Room rates');
 <td><input type="hidden" name="before[<?=$id?>]" value="<?=h((string)$r['price_per_night'])?>">
 <input aria-label="Rate for <?=h((string)$r['room_number'])?>" type="number" min="1" max="9999999.99" step="0.01" name="rate[<?=$id?>]" value="<?=h((string)($suggestions[glType($r)]??$r['price_per_night']))?>"></td></tr>
 <?php endforeach;?></tbody></table></div><button type="submit">Save selected rates</button></form></section>
-</div></div><script src="greenleaf_admin_tools.js?v=2" defer></script>
+</div></div>
 <?php uiFooter(); ?>

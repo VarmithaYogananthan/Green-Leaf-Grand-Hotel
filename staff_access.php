@@ -78,5 +78,5 @@ $glAdminPage='staff-details';require __DIR__.'/greenleaf_admin_shell.php';
     <p>Share the staff ID and temporary password privately. Staff sign in through their own login page; the administrator session remains separate.</p>
 </section>
 <?php endif;?>
-</div></div><script src="greenleaf_admin_tools.js?v=2" defer></script>
+</div></div>
 <?php uiFooter();?>

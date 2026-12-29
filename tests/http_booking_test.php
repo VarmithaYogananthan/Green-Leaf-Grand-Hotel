@@ -109,6 +109,9 @@ try {
     }
     $dashboard=request('admin_dashboard.php',null,$admin);
     verifyHttp($dashboard['status']===200 && str_contains($dashboard['body'],'gl-admin-nav') && str_contains($dashboard['body'],'gl-bookings') && str_contains($dashboard['body'],'gl-payroll') && !str_contains($dashboard['body'],'Payroll tables are unavailable'),'Admin Pro sidebar and salary dashboard');
+    verifyHttp(substr_count($dashboard['body'],'greenleaf_admin_tools.js?v=3')===1 && strpos($dashboard['body'],'greenleaf_admin_tools.js?v=3')<strpos($dashboard['body'],'id="gl-dashboard"') && str_contains($dashboard['body'],'</html>'),'sidebar script loaded once before dashboard sections and full page renders');
+    verifyHttp(!str_contains($dashboard['body'],'data-gl-nav="gl-dashboard" class="gl-active"'),'PHP does not wrongly select overview for a client-side hash');
+
     foreach (['gl-dashboard','gl-growth','gl-calendar','gl-frontdesk','gl-rooms','gl-bookings','gl-reception','staff-details','gl-payroll','payment-records','gl-activities','gl-rates','gl-refunds','gl-reconciliation','gl-chargebacks','gl-notifications'] as $screen) {
         $pattern='~<section\b[^>]*class="[^"]*\bgl-screen\b[^"]*"[^>]*id="'.preg_quote($screen,'~').'"|<section\b[^>]*id="'.preg_quote($screen,'~').'"[^>]*class="[^"]*\bgl-screen\b[^"]*"~';
         verifyHttp(preg_match_all($pattern,$dashboard['body'])===1 && str_contains($dashboard['body'],'href="#'.$screen.'"'),'unique navigable admin screen: '.$screen);
@@ -755,6 +758,9 @@ try {
         verifyHttp(str_contains(request('dashboard.php',null,$sid)['body'],'Needs reception review'),'customer history labels unknown status');
         require_once dirname(__DIR__).'/greenleaf_availability.php';
         verifyHttp(occupied($pdo,(int)$room['id'],$otherStart,$otherEnd) && isset(glBookedRooms($pdo,$otherStart,$otherEnd)[(int)$room['id']]),'unknown status blocks double booking until reviewed');
+        $adminReview=request('admin_dashboard.php?booking='.$unknownId.'&calendar_date='.$otherStart,null,$admin);
+        verifyHttp($adminReview['status']===200 && str_contains($adminReview['body'],'Needs reception review') && str_contains($adminReview['body'],'desk-slot needs_review') && str_contains($adminReview['body'],'</html>'),'invalid legacy booking does not truncate admin page or show false availability');
+
     } finally {
         // Only the synthetic invalid record is restored, then the test schema is reverted.
         if($unknownId>0)$pdo->prepare("UPDATE hms_bookings SET status='cancelled' WHERE id=?")->execute([$unknownId]);
