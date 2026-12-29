@@ -609,13 +609,20 @@ try {
     $path='payment.php?id='.$id;
     verifyHttp($payments['status']===200 && str_contains($payments['body'],'Normal payment at reception') && str_contains($payments['body'],'PayHere demo') && str_contains($payments['body'],'Room reserved temporarily'),'payment choices and hold countdown');
     verifyHttp(str_contains(request($path,null,$sid)['body'],'Test card details'),'guest demo card preview');
-    foreach (['Visa','Mastercard','Credit card','Debit card','Amex','Discover','JCB','UnionPay','Diners Club','Maestro','Bank transfer','Online payment'] as $option) {
+    foreach (['Visa','Mastercard','Credit card','Debit card','Bank transfer','Online payment'] as $option) {
         verifyHttp(str_contains($payments['body'],$option),'missing '.$option);
     }
+    verifyHttp(substr_count($payments['body'],'name="method"')===6 && !str_contains($payments['body'],'value="amex"') && !str_contains($payments['body'],'value="jcb"'),'only four main cards and two digital payment options');
+    verifyHttp(str_contains($payments['body'],'Fill test details') && str_contains($payments['body'],'id="gl-cardnumber"') && str_contains($payments['body'],'id="gl-cardcvv"') && str_contains($payments['body'],'name="demo_card_check"'),'realistic fictional card entry form');
+    verifyHttp(request('review.php?id='.$id,null,$sid)['status']===403 && request('hotel_review.php?id='.$id,null,$sid)['status']===403,'reviews require completed checkout');
     verifyHttp(request($path,null,$other)['status']===403,'private demo');
     verifyHttp(request($path,['csrf'=>'bad'],$sid)['status']===403,'demo CSRF');
     request($path,['csrf'=>$csrf,'method'=>'online','result'=>'declined','quote'=>$quote],$sid);
-    request($path,['csrf'=>$csrf,'method'=>'visa','result'=>'success','quote'=>'0.01'],$sid);
+    $noCard=request($path,['csrf'=>$csrf,'method'=>'visa','result'=>'success','quote'=>$quote],$sid);
+    verifyHttp($noCard['location']===$path && booking($id)['status']==='held' && !demoLedger($id)['rows'],'card success requires test marker');
+    $wrongCard=request($path,['csrf'=>$csrf,'method'=>'visa','result'=>'success','quote'=>$quote,'demo_card_check'=>'demo:mastercard'],$sid);
+    verifyHttp($wrongCard['location']===$path && !demoLedger($id)['rows'],'test marker must match selected method');
+    request($path,['csrf'=>$csrf,'method'=>'visa','result'=>'success','quote'=>'0.01','demo_card_check'=>'demo:visa'],$sid);
     verifyHttp(booking($id)['status']==='held','decline and invalid quote cannot confirm');
     request('customer_booking_action.php',['csrf'=>$otherCsrf,'booking_id'=>$id,'action'=>'pay_at_reception'],$other);
     verifyHttp(booking($id)['status']==='held','other guest cannot confirm');
@@ -642,15 +649,33 @@ try {
     verifyHttp($receipt['status']===200 && str_contains($receipt['body'],'Itemized bill') && str_contains($receipt['body'],'COMPLETED') && !str_contains($receipt['body'],'Cancel reservation</button>'),'completed receipt and no cancel button');
     $customerDashboard=request('dashboard.php',null,$sid)['body'];
     verifyHttp(str_contains($customerDashboard,'My dashboard')&&str_contains($customerDashboard,'Submit complaint')&&str_contains($customerDashboard,'Review room')&&str_contains($customerDashboard,'Review hotel'),'customer dashboard shows reviews and complaints');
+    foreach (['review.php'=>'hms_reviews','hotel_review.php'=>'hms_hotel_reviews'] as $reviewRoute=>$table) {
+        $reviewPath=$reviewRoute.'?id='.$id;
+        $starPage=request($reviewPath,null,$sid);
+        verifyHttp($starPage['status']===200 && substr_count($starPage['body'],'name="rating"')===5 && str_contains($starPage['body'],'gl-star-picker') && str_contains($starPage['body'],'5 stars'),'five clickable accessible stars on '.$reviewRoute);
+        verifyHttp(request($reviewPath,null,$other)['status']===403,'other customer cannot access review');
+        $badRating=['csrf'=>$csrf,'rating'=>'6','comment'=>'Invalid test rating'];
+        verifyHttp(str_contains(request($reviewPath,$badRating,$sid)['body'],'Choose 1–5 stars'),'invalid rating rejected');
+        $rating=$table==='hms_reviews'?4:5;
+        $reviewPost=['csrf'=>$csrf,'rating'=>(string)$rating,'comment'=>'Verified test stay'];
+        verifyHttp(request($reviewPath,$reviewPost,$sid)['location']==='booking_details.php?id='.$id,'star review submitted');
+        $q=$pdo->prepare("SELECT rating FROM {$table} WHERE booking_id=?");$q->execute([$id]);
+        verifyHttp((int)$q->fetchColumn()===$rating,'selected rating saved');
+        verifyHttp(request($reviewPath,$reviewPost,$sid)['status']===400,'duplicate review rejected');
+    }
+    $reviewed=request('dashboard.php',null,$sid)['body'];
+    verifyHttp(str_contains($reviewed,'Room reviewed')&&str_contains($reviewed,'Hotel reviewed'),'dashboard confirms completed reviews');
+
     verifyHttp(request('payhere_notify.php',[])['status']===400,'malformed gateway HTTP request rejected');
     verifyHttp(request('cli/check_integrations.php')['status']===404 && request('tests/http_booking_test.php')['status']===404,'private scripts blocked');
     $demoData=['room_id'=>$room['id'],'user_id'=>$users[0],'guest_name'=>'Test guest','guest_email'=>'demo@example.invalid','guest_phone'=>'+94770000000','source'=>'website','check_in'=>$out,'check_out'=>(new DateTimeImmutable($out))->modify('+1 day')->format('Y-m-d'),'guests'=>1,'services'=>array_column($services,'id')];
-    foreach (['visa','online','bank'] as $method) {
+    foreach (['visa','mastercard','credit','debit','online','bank'] as $method) {
         $id=createBooking($demoData);
         $ids[]=$id;
         $path='payment.php?id='.$id;
         $quote=number_format((float)booking($id)['total_amount'],2,'.','');
         $post=['csrf'=>$csrf,'method'=>$method,'result'=>'success','quote'=>$quote];
+        if(in_array($method,['visa','mastercard','credit','debit'],true))$post['demo_card_check']='demo:'.$method;
         $post['online_provider']='FriMi';
         $post['bank_provider']='BOC';
         $paid=request($path,$post,$sid);
@@ -659,7 +684,7 @@ try {
         verifyHttp(count(demoLedger($id)['rows'])===1 && demoLedger($id)['net']===(float)$quote && paidAmount($id)===0.0,'single separate demo receipt');
         $receipt=request($paid['location'],null,$sid);
         verifyHttp(str_contains($receipt['body'],'Demo paid') && !str_contains($receipt['body'],'name="action" value="cancel"'),'receipt has no customer cancellation');
-        $label=['visa'=>'Visa','online'=>'FriMi','bank'=>'BOC'][$method];
+        $label=['visa'=>'Visa','mastercard'=>'Mastercard','credit'=>'Credit card','debit'=>'Debit card','online'=>'FriMi','bank'=>'BOC'][$method];
         $message=bookingMessage(booking($id),'confirmed');
         foreach (['Green Leaf Grand','Check-in: '.$out,'Check-out: '.$demoData['check_out'],'Room: '.$room['room_number'],'Total bill: '.money($quote),'Net paid: '.money($quote),$label,$services[0]['name'],$services[1]['name']] as $expected) {
             verifyHttp(str_contains($message,$expected),'booking notification contains '.$expected);
@@ -702,7 +727,7 @@ try {
     $prepay=createBooking(array_replace($demoData,['check_in'=>$later,'check_out'=>$laterEnd]));$ids[]=$prepay;
     request('customer_booking_action.php',['csrf'=>$csrf,'booking_id'=>$prepay,'action'=>'pay_at_reception'],$sid);
     $prequote=number_format((float)booking($prepay)['total_amount'],2,'.','');
-    $success=request('payment.php?id='.$prepay,['csrf'=>$csrf,'method'=>'credit','result'=>'success','quote'=>$prequote],$sid);
+    $success=request('payment.php?id='.$prepay,['csrf'=>$csrf,'method'=>'credit','result'=>'success','quote'=>$prequote,'demo_card_check'=>'demo:credit'],$sid);
     verifyHttp($success['location']==='booking_details.php?id='.$prepay&&count(demoLedger($prepay)['rows'])===1&&demoLedger($prepay)['rows'][0]['method']==='Credit card'&&paidAmount($prepay)===0.0,'confirmed unpaid balance can be settled with separate credit card demo');
     require_once dirname(__DIR__).'/parking-bays.php';
     $parkingId=(int)$pdo->query("SELECT id FROM hms_services WHERE code='parking' AND is_active=1")->fetchColumn();
@@ -743,7 +768,7 @@ try {
         $page=request($legacyPayment,null,$sid);
         verifyHttp($page['status']===200 && str_contains($page['body'],'Choose payment method') && str_contains($page['body'],'Visa') && str_contains($page['body'],'</html>'),'legacy booking displays full payment methods');
         $legacyQuote=number_format((float)$legacy['total_amount'],2,'.','');
-        $result=request($legacyPayment,['csrf'=>$csrf,'method'=>'visa','result'=>'success','quote'=>$legacyQuote],$sid);
+        $result=request($legacyPayment,['csrf'=>$csrf,'method'=>'visa','result'=>'success','quote'=>$legacyQuote,'demo_card_check'=>'demo:visa'],$sid);
         verifyHttp($result['location']==='booking_details.php?id='.$legacyId && booking($legacyId)['status']==='confirmed' && count(demoLedger($legacyId)['rows'])===1 && paidAmount($legacyId)===0.0,'legacy booking succeeds using demo only');
         // A genuinely missing status is different from a mixed-case column label.
         $otherStart=(new DateTimeImmutable($legacyEnd))->modify('+1 day')->format('Y-m-d');
@@ -753,7 +778,7 @@ try {
         $unknownPath='payment.php?id='.$unknownId;
         $page=request($unknownPath,null,$sid);
         verifyHttp($page['status']===409 && str_contains($page['body'],'Reservation needs review') && str_contains($page['body'],'Contact reception') && str_contains($page['body'],'</html>') && !str_contains($page['body'],'Choose payment method'),'missing status returns a complete safe recovery page');
-        verifyHttp(request($unknownPath,['csrf'=>$csrf,'method'=>'visa','result'=>'success','quote'=>$legacyQuote],$sid)['status']===409 && !demoLedger($unknownId)['rows'] && paidAmount($unknownId)===0.0 && booking($unknownId)['status']===null,'invalid status cannot collect payment or auto-confirm');
+        verifyHttp(request($unknownPath,['csrf'=>$csrf,'method'=>'visa','result'=>'success','quote'=>$legacyQuote,'demo_card_check'=>'demo:visa'],$sid)['status']===409 && !demoLedger($unknownId)['rows'] && paidAmount($unknownId)===0.0 && booking($unknownId)['status']===null,'invalid status cannot collect payment or auto-confirm');
         verifyHttp(request('booking_details.php?id='.$unknownId,null,$sid)['status']===409,'invalid status receipt routes to review');
         verifyHttp(str_contains(request('dashboard.php',null,$sid)['body'],'Needs reception review'),'customer history labels unknown status');
         require_once dirname(__DIR__).'/greenleaf_availability.php';
@@ -770,6 +795,8 @@ try {
     echo "Authenticated HTTP reservation, activities, price integrity, access controls, checkout and receipt tests passed.\n";
 } finally {
     foreach($ids as $id) {
+        $pdo->prepare('DELETE FROM hms_reviews WHERE booking_id=?')->execute([$id]);
+        $pdo->prepare('DELETE FROM hms_hotel_reviews WHERE booking_id=?')->execute([$id]);
         $pdo->prepare('DELETE FROM hms_audit WHERE booking_id=?')->execute([$id]);
         $pdo->prepare('DELETE FROM hms_notifications WHERE booking_id=?')->execute([$id]);
         $pdo->prepare('DELETE r FROM hms_refunds r JOIN hms_payments p ON p.id=r.payment_id WHERE p.booking_id=?')->execute([$id]);

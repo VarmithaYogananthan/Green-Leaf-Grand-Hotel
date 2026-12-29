@@ -1,48 +1,42 @@
 <?php
-// Demo-only display. No card number, expiry, security code, PIN or real credentials are accepted.
-if (empty($demoEnabled) || empty($b) || !isset($methods)) return;
-$glCards = [];
-foreach ($methods as $glKey => $glMethod) {
-    if ($glMethod[2] === 'card') {
-        $glCards[$glKey] = ['brand'=>$glMethod[0], 'number'=>$glMethod[3]];
-    }
-}
+// Local demo only. Inputs deliberately have no name, so the browser never submits
+// the card number, expiry, CVV or cardholder text to PHP. No real credentials accepted.
+if (empty($demoEnabled) || empty($b) || !isset($demoCardNumbers)) return;
 ?>
-<style>
-.gl-card-preview{padding:18px;border:1px solid #dfd3c7;border-radius:12px;background:#fbf8f4;margin:18px 0}
-.gl-card-preview h2{margin-top:0}
-.gl-card-preview-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
-.gl-card-preview label{margin:0}
-.gl-card-preview input[readonly]{color:#27211e;background:#fff;cursor:default}
-.gl-card-preview [hidden],.gl-card-preview[hidden]{display:none!important}
-</style>
-<section class="gl-card-preview" id="gl-card-preview">
-    <h2>Test card details</h2>
-    <p class="small">A prefilled demo card is selected. This is not a real bank card. You do not need to enter any actual card details.</p>
-    <div class="gl-card-preview-grid">
-        <label>Card type<input id="gl-preview-type" readonly value="Visa" aria-label="Selected test card type"></label>
-        <label>Demo card number<input id="gl-preview-number" readonly value="DEMO •••• 4242" aria-label="Masked test card number"></label>
-        <label>Cardholder<input readonly value="<?=h((string)$b['guest_name'])?>"></label>
+<link rel="stylesheet" href="assets/demo-card.css?v=1">
+<section class="gl-card-preview" id="gl-card-preview" aria-labelledby="gl-card-heading">
+    <div class="gl-card-preview-heading">
+        <div>
+            <h2 id="gl-card-heading">Test card details</h2>
+            <p>Enter the fictional details below for your selected card.</p>
+        </div>
+        <button type="button" class="gl-demo-fill" id="gl-demo-fill" disabled>Fill test details</button>
     </div>
-    <p class="small">Press Pay below to complete the card payment simulation. No money will be charged.</p>
+    <div class="gl-demo-example">
+        <strong>Demo values only</strong>
+        <div><span>Card number: <b id="gl-demo-number"><?=h($demoCardNumbers['visa'])?></b></span><span>Cardholder: <b>DEMO GUEST</b></span><span>Expiry: <b>12/35</b></span><span>CVV: <b>000</b></span></div>
+    </div>
+    <div class="gl-card-preview-grid">
+        <div class="gl-card-full">
+            <label for="gl-cardholder">Cardholder name</label>
+            <input id="gl-cardholder" type="text" data-demo-field required disabled maxlength="24" autocomplete="off" placeholder="DEMO GUEST">
+        </div>
+        <div class="gl-card-full">
+            <label for="gl-cardnumber">Card number</label>
+            <input id="gl-cardnumber" type="text" data-demo-field required disabled inputmode="numeric" maxlength="19" autocomplete="off" placeholder="0000 0000 0000 4242">
+        </div>
+        <div>
+            <label for="gl-cardexpiry">Expiry date (MM/YY)</label>
+            <input id="gl-cardexpiry" type="text" data-demo-field required disabled inputmode="numeric" maxlength="5" autocomplete="off" placeholder="12/35">
+        </div>
+        <div>
+            <label for="gl-cardcvv">CVV / security code</label>
+            <input id="gl-cardcvv" type="text" data-demo-field required disabled inputmode="numeric" maxlength="3" autocomplete="off" placeholder="000">
+        </div>
+    </div>
+    <input type="hidden" id="gl-demo-card-check" name="demo_card_check" value="">
+    <p class="gl-card-status" id="gl-card-status" aria-live="polite">Use the matching test details to continue.</p>
+    <p class="small">No real card, PIN or bank account is needed. These fields stay in your browser and are never sent to the server. No money will be charged.</p>
+    <noscript><p class="alert error">Enable JavaScript for the test card exercise, or choose another payment method.</p></noscript>
 </section>
-<script>
-(() => {
-    const preview=document.getElementById('gl-card-preview');
-    const form=preview.closest('form');
-    if(!form) return;
-    const cards=<?=json_encode($glCards,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_THROW_ON_ERROR)?>;
-    const render=()=>{
-        const selected=form.querySelector('input[name="method"]:checked');
-        const card=selected && cards[selected.value];
-        preview.hidden=!card;
-        if(card){
-            document.getElementById('gl-preview-type').value=card.brand;
-            document.getElementById('gl-preview-number').value=card.number;
-        }
-    };
-    form.addEventListener('change',render);
-    window.addEventListener('pageshow',render);
-    render();
-})();
-</script>
+<script src="assets/demo-card.js?v=1" defer></script>

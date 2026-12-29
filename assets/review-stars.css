@@ -1,0 +1,18 @@
+.gl-review-panel{max-width:720px;margin:26px auto;padding:clamp(22px,4vw,38px);border-radius:18px}
+.gl-review-panel h1{font:700 clamp(26px,4vw,36px)/1.2 Georgia,serif;color:var(--maroon);margin:0 0 10px}
+.gl-review-panel .gl-review-sub{color:var(--muted);font-size:14px;margin:0 0 24px}
+.gl-review-panel textarea{min-height:130px;resize:vertical}
+.gl-review-rating{border:0;margin:0 0 20px;padding:0;min-width:0}
+.gl-review-rating legend{font-size:15px;font-weight:700;margin:0 0 11px}
+.gl-star-picker{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;max-width:400px}
+.gl-star-choice{position:relative;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;margin:0;padding:10px 2px 9px;border:1px solid var(--line);border-radius:10px;background:#faf7f1;cursor:pointer}
+.gl-star-choice input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.gl-star-choice span{font-size:clamp(25px,5vw,38px);line-height:1.12;color:#a29b90}
+.gl-star-choice small{font-size:12px;color:#635d55}
+.gl-star-choice:has(input:checked),.gl-star-choice:has(~ .gl-star-choice input:checked){background:#fff5d9;border-color:#d3ae5b}
+.gl-star-choice:has(input:checked) span,.gl-star-choice:has(~ .gl-star-choice input:checked) span{color:#a96d09}
+.gl-star-choice:has(input:checked){outline:2px solid #a96d09;outline-offset:2px}
+.gl-star-choice:hover{border-color:var(--maroon);background:#f9ecd0}
+.gl-star-choice:has(input:focus-visible){outline:3px solid var(--maroon);outline-offset:3px}
+.gl-rating-help{font-size:13px;color:var(--muted);margin:12px 0 0}
+.gl-review-submit{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px}
