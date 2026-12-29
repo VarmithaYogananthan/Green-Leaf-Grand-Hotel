@@ -68,7 +68,7 @@ function postLoginDestination(array $user): string {
     unset($_SESSION['booking_return']);
     if (is_string($path) && preg_match('/\Abookroom\.php\?id=([1-9][0-9]{0,9})(?:&check_in=(\d{4}-\d{2}-\d{2})&check_out=(\d{4}-\d{2}-\d{2}))?\z/D', $path, $m)) {
         $room = activeRoom((int)$m[1]);
-        if ($room) return 'bookroom.php?id='.(int)$room['id'].glDateSuffix(['check_in'=>$m[2]??'','check_out'=>$m[3]??'']);
+        if ($room) return 'bookroom.php?id='.(int)$room['id']; // Choose stay dates only after customer authentication.
     }
     return 'rooms.php';
 }

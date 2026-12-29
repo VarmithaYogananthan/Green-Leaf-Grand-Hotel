@@ -12,7 +12,7 @@ if ($roomId <= 0) {
 }
 $user=guest();
 if($_SERVER['REQUEST_METHOD']==='GET'&&(!$user||$user['role']!=='customer')){
-    redirect(($user?'bookroom.php?id=':'login.php?room_id=').$roomId.glDateSuffix($_GET));
+    redirect(($user?'bookroom.php?id=':'login.php?room_id=').$roomId);
 }
 $user=requireCustomer();
 

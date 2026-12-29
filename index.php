@@ -2,7 +2,8 @@
 require __DIR__.'/config.php';
 require_once __DIR__.'/stay-guide.php';
 require_once __DIR__.'/greenleaf_availability.php';
-[$start,$end]=glStayDates([]);
+[$start,$end]=glStayDates([]); // Date input minimums only.
+$canBook=(guest()['role']??'')==='customer';
 $roomTypes=[];
 foreach($pdo->query('SELECT * FROM hms_rooms WHERE is_active=1 ORDER BY price_per_night, room_number')->fetchAll() as $room) {
     $type=glType($room);
@@ -22,12 +23,16 @@ uiHeader('Welcome');
     <div class="gl-hero-caption"><span>01</span> Hotel &amp; guest experience</div>
 </section>
 <section id="check-availability" class="gl-availability-bar" aria-label="Search room availability">
-    <div><p class="gl-eyebrow">Plan your stay</p><h2>Check availability</h2><p>Prices in LKR per night</p></div>
+    <div><p class="gl-eyebrow">Plan your stay</p><h2><?=$canBook?'Check availability':'Find your room'?></h2><p>Prices in LKR per night</p></div>
+    <?php if($canBook):?>
     <form method="get" action="rooms.php">
-        <label>Arrival<input type="date" name="check_in" min="<?=h($start)?>" value="<?=h($start)?>" required></label>
-        <label>Departure<input type="date" name="check_out" min="<?=h($end)?>" value="<?=h($end)?>" required></label>
+        <label>Arrival<input type="date" name="check_in" min="<?=h($start)?>" value="" required></label>
+        <label>Departure<input type="date" name="check_out" min="<?=h($end)?>" value="" required></label>
         <button type="submit">Search rooms <span aria-hidden="true">→</span></button>
     </form>
+    <?php else:?>
+    <div><p>Sign in first to choose your dates and check room availability.</p><div class="actions"><a class="btn" href="login.php">Customer login</a><a class="btn muted" href="rooms.php">Browse rooms</a></div></div>
+    <?php endif;?>
 </section>
 <section class="gl-home-section">
     <div class="gl-section-heading"><div><p class="gl-eyebrow">Make yourself at home</p><h2>Discover our rooms</h2><p>Choose from the room types in our current catalogue.</p></div><a class="gl-text-link" href="rooms.php">All rooms →</a></div>
@@ -46,7 +51,7 @@ uiHeader('Welcome');
 <section class="gl-home-section gl-booking-journey">
     <div class="gl-section-heading"><div><p class="gl-eyebrow">Simple from start to finish</p><h2>Your reservation in four steps</h2></div></div>
     <div class="gl-journey-grid">
-        <article><span>01</span><h3>Choose dates</h3><p>See rooms available for your stay.</p></article>
+        <article><span>01</span><h3>Sign in &amp; choose dates</h3><p>See rooms available for your stay.</p></article>
         <article><span>02</span><h3>Personalize</h3><p>Select optional activities and review your bill.</p></article>
         <article><span>03</span><h3>Confirm</h3><p>Choose an available payment method or pay at reception if offered.</p></article>
         <article><span>04</span><h3>Manage</h3><p>See reservation details and follow guest service requests.</p></article>
