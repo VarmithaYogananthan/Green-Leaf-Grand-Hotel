@@ -12,72 +12,90 @@
     const token = document.getElementById('gl-demo-card-check');
     const sampleNumber = document.getElementById('gl-demo-number');
     const status = document.getElementById('gl-card-status');
-    const fill = document.getElementById('gl-demo-fill');
-    if (!token || !sampleNumber || !status || !fill || Object.values(fields).some(field => !field)) return;
+    if (!token || !sampleNumber || !status || Object.values(fields).some(field => !field)) return;
     const selected = () => form.querySelector('input[name="method"]:checked');
-    const test = {holder: 'DEMO GUEST', expiry: '12/35', cvv: '000'};
-    const digits = value => value.replace(/[ -]/g, '');
+    const numbers = method => (method?.dataset.demoCardNumbers || '').split('|').filter(Boolean);
+    const digits = value => value.replace(/\D/g, '');
+    const validExpiry = value => {
+        if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(value)) return false;
+        const [month,year] = value.split('/').map(Number);
+        const now = new Date();
+        return 2000 + year > now.getFullYear() || (2000 + year === now.getFullYear() && month >= now.getMonth() + 1);
+    };
+    // Group digits while preserving the caret when editing within a value.
+    const format = (field, max, formatter) => {
+        const original = field.value;
+        const before = field.selectionStart ?? original.length;
+        const count = digits(original.slice(0,before)).length;
+        const clean = formatter(digits(original).slice(0,max));
+        if (clean === original) return;
+        field.value = clean;
+        let at = 0, seen = 0;
+        while (at < clean.length && seen < count) {
+            if (/\d/.test(clean[at])) seen++;
+            at++;
+        }
+        if (typeof field.setSelectionRange === 'function') field.setSelectionRange(at,at);
+    };
     let current = null;
-
     const validate = () => {
         const method = selected();
-        const number = method?.dataset.demoCardNumber;
-        if (!number) {
+        const allowed = numbers(method);
+        if (!allowed.length) {
             token.value = '';
             token.disabled = true;
             return true;
         }
         const matches = {
-            holder: fields.holder.value.trim().toUpperCase() === test.holder,
-            number: digits(fields.number.value) === digits(number),
-            expiry: fields.expiry.value.trim() === test.expiry,
-            cvv: fields.cvv.value.trim() === test.cvv
+            holder: /^[\p{L}\p{M}][\p{L}\p{M} .'-]{1,63}$/u.test(fields.holder.value.trim()),
+            number: allowed.some(number => digits(number) === digits(fields.number.value)) && /^[\d ]+$/.test(fields.number.value),
+            expiry: validExpiry(fields.expiry.value.trim()),
+            cvv: /^\d{3}$/.test(fields.cvv.value)
         };
         const instructions = {
-            holder: 'Enter the fictional name DEMO GUEST.',
-            number: 'Use the displayed fictional number for this card.',
-            expiry: 'Use the demo expiry 12/35.',
-            cvv: 'Use the demo CVV 000.'
+            holder: 'Enter a fictional cardholder name (at least two letters).',
+            number: 'Only the displayed public sandbox card number(s) are accepted.',
+            expiry: 'Enter a valid, unexpired month and year (MM/YY).',
+            cvv: 'Enter three fictional security-code digits.'
         };
         for (const key of Object.keys(fields)) fields[key].setCustomValidity(matches[key] ? '' : instructions[key]);
         const ready = Object.values(matches).every(Boolean);
         token.disabled = false;
-        // Only this public simulation marker is submitted, never the input values.
+        // This non-sensitive marker gates the simulation only; no raw fields are submitted.
         token.value = ready ? 'demo:' + method.value : '';
         status.dataset.ready = String(ready);
-        status.textContent = ready ? 'Test details complete. Ready for demo payment.' : 'Use the matching test details to continue.';
+        status.textContent = ready ? 'Test card details complete. Ready for demo payment.' : 'Enter all four test card details to continue.';
         return ready;
     };
     const sync = () => {
         const method = selected();
-        const number = method?.dataset.demoCardNumber;
-        const next = number ? method.value : null;
+        const allowed = numbers(method);
+        const next = allowed.length ? method.value : null;
         if (next !== current) {
             for (const field of Object.values(fields)) field.value = '';
             current = next;
         }
-        panel.hidden = !number;
+        panel.hidden = !allowed.length;
         for (const field of Object.values(fields)) {
-            field.disabled = !number;
-            if (!number) field.setCustomValidity('');
+            field.disabled = !allowed.length;
+            if (!allowed.length) field.setCustomValidity('');
         }
-        if (number) {
-            sampleNumber.textContent = number;
-            fields.number.placeholder = number;
-        }
+        if (allowed.length) sampleNumber.textContent = allowed.join(' or ');
         validate();
     };
-    fill.disabled = false;
-    fill.addEventListener('click', () => {
-        const method = selected();
-        if (!method?.dataset.demoCardNumber) return;
-        fields.holder.value = test.holder;
-        fields.number.value = method.dataset.demoCardNumber;
-        fields.expiry.value = test.expiry;
-        fields.cvv.value = test.cvv;
+    fields.holder.addEventListener('input', validate);
+    fields.number.addEventListener('input', () => {
+        format(fields.number,16,value => value.match(/.{1,4}/g)?.join(' ') || '');
         validate();
     });
-    for (const field of Object.values(fields)) field.addEventListener('input', validate);
+    fields.expiry.addEventListener('input', () => {
+        format(fields.expiry,4,value => value.length > 2 ? value.slice(0,2)+'/'+value.slice(2) : value);
+        validate();
+    });
+    fields.cvv.addEventListener('input', () => {
+        format(fields.cvv,3,value => value);
+        validate();
+    });
     form.addEventListener('change', sync);
     form.addEventListener('submit', event => {
         if (event.submitter?.value === 'declined') return;
@@ -86,7 +104,6 @@
             form.reportValidity();
         }
     });
-    // Revalidate restored pages; mismatched values cannot set the simulation marker.
     window.addEventListener('pageshow', sync);
     sync();
 })();

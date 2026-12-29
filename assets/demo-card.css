@@ -3,10 +3,10 @@
 .gl-card-preview-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}
 .gl-card-preview-heading h2{margin:0 0 4px;color:var(--maroon);font:700 22px Georgia,serif}
 .gl-card-preview-heading p{margin:0;color:var(--muted);font-size:13px}
-.gl-demo-fill{background:#fff;color:var(--maroon);border:1px solid #ac8b7d;font-size:13px;font-weight:650;padding:10px 14px}
+.gl-card-demo-tag{background:#f4e7d4;color:#5d3e20;font-weight:700;letter-spacing:.07em;font-size:11px;border-radius:6px;padding:6px 9px;white-space:nowrap}
 .gl-demo-example{padding:13px 15px;margin:0 0 18px;border:1px solid #e5d5ae;border-radius:9px;background:#fff6df;color:#5e421c;font-size:13px}
 .gl-demo-example>div{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:6px}
-.gl-demo-example b{font-variant-numeric:tabular-nums}
+.gl-demo-example b,#gl-demo-number{font-variant-numeric:tabular-nums} #gl-demo-number{font-size:16px;font-weight:700;letter-spacing:.035em;overflow-wrap:anywhere}.gl-demo-example p{margin:8px 0 0;font-size:12px}
 .gl-card-preview-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .gl-card-preview-grid .gl-card-full{grid-column:1/-1}
 .gl-card-preview-grid label{margin:0 0 6px;font-size:13px;font-weight:650}
@@ -14,4 +14,6 @@
 .gl-card-status{margin:14px 0 0;color:#746357;font-size:13px;font-weight:650}
 .gl-card-status[data-ready=true]{color:#225a38}
 .gl-card-preview .small{margin:8px 0 0}
-@media(max-width:480px){.gl-card-preview{padding:16px}.gl-demo-fill{width:100%}}
+@media(max-width:480px){.gl-card-preview{padding:16px}}
+
+#gl-cardnumber,#gl-cardexpiry,#gl-cardcvv{font-variant-numeric:tabular-nums;letter-spacing:.07em}

@@ -631,13 +631,13 @@ try {
     verifyHttp(request('booking_details.php?id='.$id,null,$admin)['location']==='login.php','admin cookie does not open public receipt');
     $payments=request('payment.php?id='.$id,null,$sid);
     $path='payment.php?id='.$id;
-    verifyHttp($payments['status']===200 && str_contains($payments['body'],'Normal payment at reception') && str_contains($payments['body'],'PayHere demo') && str_contains($payments['body'],'Room reserved temporarily'),'payment choices and hold countdown');
-    verifyHttp(str_contains(request($path,null,$sid)['body'],'Test card details'),'guest demo card preview');
+    verifyHttp($payments['status']===200 && str_contains($payments['body'],'Normal payment at reception') && str_contains($payments['body'],'Local payment demo') && str_contains($payments['body'],'Room reserved temporarily'),'payment choices and hold countdown');
+    verifyHttp(str_contains(request($path,null,$sid)['body'],'Enter card details'),'guest demo card preview');
     foreach (['Visa','Mastercard','Credit card','Debit card','Bank transfer','Online payment'] as $option) {
         verifyHttp(str_contains($payments['body'],$option),'missing '.$option);
     }
     verifyHttp(substr_count($payments['body'],'name="method"')===6 && !str_contains($payments['body'],'value="amex"') && !str_contains($payments['body'],'value="jcb"'),'only four main cards and two digital payment options');
-    verifyHttp(str_contains($payments['body'],'Fill test details') && str_contains($payments['body'],'id="gl-cardnumber"') && str_contains($payments['body'],'id="gl-cardcvv"') && str_contains($payments['body'],'name="demo_card_check"'),'realistic fictional card entry form');
+    verifyHttp(str_contains($payments['body'],'Enter card details') && !str_contains($payments['body'],'Fill test details') && str_contains($payments['body'],'id="gl-cardnumber"') && str_contains($payments['body'],'id="gl-cardcvv" type="password"') && str_contains($payments['body'],'name="demo_card_check"'),'manual fictional card entry form');
     verifyHttp(request('review.php?id='.$id,null,$sid)['status']===403 && request('hotel_review.php?id='.$id,null,$sid)['status']===403,'reviews require completed checkout');
     verifyHttp(request($path,null,$other)['status']===403,'private demo');
     verifyHttp(request($path,['csrf'=>'bad'],$sid)['status']===403,'demo CSRF');

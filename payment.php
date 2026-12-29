@@ -30,14 +30,17 @@ if(localDemoEnabled())$gatewayReady=false;
 $demoEnabled=localDemoEnabled()&&($held||$prepay||($checkout&&$ledger['rows']))&&!glHasRealPaymentRecords($id);
 if($ledger['rows']&&!$demoEnabled)errorPage('Demo reservation','Only the customer can pay a demo balance in the local demo environment.',403);
 $methods=[
-    'visa'=>['Visa','#17396f','card','DEMO •••• 4242'],
-    'mastercard'=>['Mastercard','#e0b65f','card','DEMO •••• 5555'],
-    'credit'=>['Credit card','#693d8d','card','DEMO •••• 1234'],
-    'debit'=>['Debit card','#287c79','card','DEMO •••• 5678'],
+    'visa'=>['Visa','#17396f','card','Enter Visa card details'],
+    'mastercard'=>['Mastercard','#e0b65f','card','Enter Mastercard details'],
+    'credit'=>['Credit card','#693d8d','card','Visa or Mastercard'],
+    'debit'=>['Debit card','#287c79','card','Visa or Mastercard'],
     'online'=>['Online payment','#25586b','other','Demo wallet'],
     'bank'=>['Bank transfer','#440101','other','Demo bank payment']
 ];
-$demoCardNumbers=['visa'=>'0000 0000 0000 4242','mastercard'=>'0000 0000 0000 5555','credit'=>'0000 0000 0000 1234','debit'=>'0000 0000 0000 5678'];
+// Public PayHere sandbox success test numbers; never a real customer card.
+// https://support.payhere.lk/sandbox-and-testing
+$testVisa='4916 2175 0161 1292';$testMastercard='5307 7321 2553 1191';
+$demoCardNumbers=['visa'=>[$testVisa],'mastercard'=>[$testMastercard],'credit'=>[$testVisa,$testMastercard],'debit'=>[$testVisa,$testMastercard]];
 $providers=[
     'online'=>['Demo wallet','Google Pay','Apple Pay','PayPal','LankaQR','FriMi','eZ Cash','mCash'],
     'bank'=>['Demo bank','BOC','People’s Bank','Commercial Bank','HNB','Sampath Bank','NDB']
@@ -113,7 +116,7 @@ if ($demoEnabled):
 <div class="demo-wrap">
 <a href="booking_details.php?id=<?=$id?>">← Reservation</a>
 <section class="panel">
-<span class="tag">PayHere demo · No real money</span>
+<span class="tag">Local payment demo · No real money</span>
 <div class="demo-head"><h1>Choose payment method</h1><strong><?=money($due)?></strong></div>
 <p>Room <?=h((string)$b['room_number'])?> · <?=h($b['reference'])?> · <?=h($b['check_in'])?> → <?=h($b['check_out'])?></p>
 <p class="small"><?= $held ? 'A successful simulation confirms this room in the local booking calendar.' : ($prepay?'Pay the confirmed reservation balance using the demo.':'Pay the extra balance here. Reception completes checkout.') ?> Use fictional test card details only; never enter actual card information, PINs or bank logins.</p>
@@ -124,13 +127,14 @@ if ($demoEnabled):
 <fieldset><legend><?=$title?></legend><div class="methods">
 <?php foreach ($methods as $key=>[$label,$color,$type,$caption]): if ($group!==$type) continue; ?>
 <label class="method" style="--tone:<?=$color?>">
-<input type="radio" name="method" value="<?=$key?>" required <?=$key==='visa'?'checked':''?><?=isset($demoCardNumbers[$key])?' data-demo-card-number="'.h($demoCardNumbers[$key]).'"':''?>>
+<input type="radio" name="method" value="<?=$key?>" required <?=$key==='visa'?'checked':''?><?=isset($demoCardNumbers[$key])?' data-demo-card-numbers="'.h(implode('|',$demoCardNumbers[$key])).'"':''?>>
 <b><?=h($label)?></b>
 <?php if ($type==='card'): ?><i aria-hidden="true"></i><?php endif; ?>
 <small><?=h($caption)?></small>
 </label>
 <?php endforeach; ?>
 </div></fieldset>
+<?php if($group==='card')require __DIR__.'/greenleaf_card_preview.php'; ?>
 <?php endforeach; ?>
 <?php foreach ($providers as $group=>$choices): ?>
 <label class="provider" data-provider="<?=$group?>"><?= $group==='bank'?'Choose a demo bank':'Choose a demo wallet or QR method' ?>
@@ -153,7 +157,6 @@ if ($demoEnabled):
     update();
 })();
 </script>
-<?php require __DIR__.'/greenleaf_card_preview.php'; ?>
 <div class="demo-actions">
 <button name="result" value="success">Pay <?=money($due)?> · Demo</button>
 <button class="muted" name="result" value="declined" formnovalidate>Test decline</button>
