@@ -3,14 +3,20 @@ require __DIR__.'/config.php';
 require_once __DIR__.'/stay-guide.php';
 require_once __DIR__.'/greenleaf_availability.php';
 header('Cache-Control: no-store');
-$dateError='';$reserved=[];$valid=false;
-try{[$start,$end]=glStayDates($_GET);$reserved=glBookedRooms($pdo,$start,$end);$valid=true;}catch(DomainException $e){$dateError=$e->getMessage();[$start,$end]=glStayDates([]);}
-$suffix=glStayQuery($start,$end);
+$currentUser=guest();$canBook=($currentUser['role']??'')==='customer';
+$dateError='';$reserved=[];$valid=false;$start='';$end='';
+[$today,$tomorrow]=glStayDates([]);
+if($canBook && (isset($_GET['check_in'])||isset($_GET['check_out']))){
+    $start=is_string($_GET['check_in']??null)?$_GET['check_in']:'';
+    $end=is_string($_GET['check_out']??null)?$_GET['check_out']:'';
+    try{[$start,$end]=glStayDates($_GET,false);$reserved=glBookedRooms($pdo,$start,$end);$valid=true;}
+    catch(DomainException $e){$dateError=$e->getMessage();}
+}
+$suffix=$valid?glStayQuery($start,$end):'';
 $rooms=$pdo->query('SELECT * FROM hms_rooms WHERE is_active=1 ORDER BY room_number')->fetchAll();
 $groups=[];$locations=[0=>['Reception','Lobby']];
 foreach(glFacilityDirectory(activityCatalogue(false)) as $s) if(!empty($s['is_active'])||in_array($s['code'],['pool','swimming_pool','parking'],true)||stripos($s['name'],'swimming pool')!==false) $locations[glExtra($s)['floor']][]=$s['name'];
 foreach($rooms as $r) $groups[glLevel($r)][glType($r).'|'.$r['max_guests'].'|'.$r['price_per_night']][]=$r;
-$currentUser=guest();
 uiHeader('Rooms');
 ?>
 <style>
@@ -31,11 +37,13 @@ uiHeader('Rooms');
 .room-availability{display:inline-block;font-size:13px;font-weight:700;padding:5px 9px;border-radius:12px;background:#e6f3e9;color:#204d2d}.room-availability.unavailable{background:#fbe6e3;color:#8b2520}.room-availability.unknown{background:#f4eee5;color:#695746}.gl-floor{scroll-margin-top:100px;margin:28px 0}.gl-floor h2{font:28px Georgia;color:#491919}
 </style>
 <h1>Find your room</h1>
-<p>Rates are per room, per night. Check live availability for your preferred stay.</p>
+<p>Rates are per room, per night.</p>
+<?php if($canBook):?>
 <form class="panel" method="get" action="rooms.php">
-<div class="fields"><label>Check-in<input type="date" name="check_in" min="<?=h((new DateTimeImmutable('today',new DateTimeZone('Asia/Colombo')))->format('Y-m-d'))?>" value="<?=h($start)?>" required></label><label>Check-out<input type="date" name="check_out" value="<?=h($end)?>" required></label></div><button>Check availability</button>
+<div class="fields"><label>Check-in<input type="date" name="check_in" min="<?=h($today)?>" value="<?=h($start)?>" required></label><label>Check-out<input type="date" name="check_out" min="<?=h($tomorrow)?>" value="<?=h($end)?>" required></label></div><button>Check availability</button>
 <?php if($dateError):?><p class="alert error" role="alert"><?=h($dateError)?></p><?php elseif($valid):?><p><strong><?=count(array_filter($rooms,fn($r)=>!isset($reserved[(int)$r['id']])))?> of <?=count($rooms)?> rooms available</strong> · <?=h($start.' to '.$end)?></p><?php endif;?>
 </form>
+<?php else:?><div class="panel"><p>Explore the rooms below. Sign in to select dates and check availability.</p><a class="btn" href="login.php">Customer login</a></div><?php endif;?>
 <div class="gl-guide"><h2>Hotel directory</h2><nav>
 <?php foreach(GL_LEVELS as $i=>$label): if($i===4 && empty($groups[$i]) && empty($locations[$i]))continue; ?>
 <a href="#level<?=$i?>"><b><?=h($label)?> ↓</b><?=h(implode(' · ',$locations[$i]??[]))?>
@@ -52,10 +60,10 @@ uiHeader('Rooms');
 <section><small><?=h($label)?> · Sleeps <?=(int)$r['max_guests']?></small>
 <h3><?=h($r['room_type'])?></h3><p><?=h(glDescription($r))?></p>
 <strong><?=money($r['price_per_night'])?> / night</strong>
-<details open><summary>Choose room · <?=$valid?count(array_filter($list,fn($unit)=>!isset($reserved[(int)$unit['id']]))).' available':'Check dates'?></summary>
+<details open><summary>Choose room · <?=$valid?count(array_filter($list,fn($unit)=>!isset($reserved[(int)$unit['id']]))).' available':count($list).' rooms'?></summary>
 <?php foreach($list as $unit): $id=(int)$unit['id']; ?>
 <footer><strong>Room <?=h((string)$unit['room_number'])?></strong>
-<?php if(!$valid):?><span class="room-availability unknown">Check dates</span><?php elseif(isset($reserved[$id])):?><span class="room-availability unavailable">Not available</span>
+<?php if(!$valid):?><?php if($canBook):?><span class="room-availability unknown">Dates not selected</span><?php endif;?><a class="btn" href="bookroom.php?id=<?=$id?>"><?=$canBook?'Book room':'View room'?></a><?php elseif(isset($reserved[$id])):?><span class="room-availability unavailable">Not available</span>
 <?php if(($currentUser['role']??'')==='customer'&&($own=glOwnHold($pdo,(int)$currentUser['id'],$id,$start,$end))):?><a class="btn" href="payment.php?id=<?=$own?>">Resume your hold</a><?php endif;?>
 <?php else:?><span class="room-availability">Available</span><a class="btn" href="bookroom.php?id=<?=$id?><?=h($suffix)?>">Book <?=h((string)$unit['room_number'])?></a><?php endif;?>
 <a href="room_reviews.php?id=<?=$id?>">Reviews</a></footer>

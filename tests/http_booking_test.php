@@ -40,7 +40,7 @@ foreach (['login.php','signup.php','forgot_password.php','index.php'] as $path) 
     verifyHttp($page['status'] === 200 && !str_contains($page['body'], 'admin_login.php') && !str_contains($page['body'], 'Admin Login'), 'Guest page exposes admin navigation: '.$path);
 }
 $home=request('index.php');
-verifyHttp(str_contains($home['body'],'action="rooms.php"') && str_contains($home['body'],'name="check_in"') && str_contains($home['body'],'name="check_out"') && str_contains($home['body'],'assets/product.css'),'guest homepage availability search');
+verifyHttp(!str_contains($home['body'],'name="check_in"') && !str_contains($home['body'],'name="check_out"') && str_contains($home['body'],'Customer login') && str_contains($home['body'],'assets/product.css'),'guest homepage shows login instead of date inputs');
 $contact=request('contact.php');
 verifyHttp($contact['status']===200 && !str_contains($contact['body'],'greenleafgrand@gmail.com') && !str_contains($contact['body'],'tel:+94771234567'),'default property does not publish invented contacts');
 verifyHttp(str_contains(request('login.php')['body'],'Staff / Manager'),'customer login has shared staff tab');
@@ -380,11 +380,26 @@ try {
     $anon=bin2hex(random_bytes(24));
     $token=bin2hex(random_bytes(32));
     session_id($anon);session_start();$_SESSION=['csrf'=>$token];session_write_close();
-    $response=request('login.php',['email'=>$testPhone,'password'=>$testPassword,'csrf'=>$token],$anon);
+    $loginRoom=(int)$pdo->query("SELECT id FROM hms_rooms WHERE is_active=1 ORDER BY id LIMIT 1")->fetchColumn();
+    $loginDay=(new DateTimeImmutable('today',new DateTimeZone('Asia/Colombo')))->format('Y-m-d');
+    $loginOut=(new DateTimeImmutable('tomorrow',new DateTimeZone('Asia/Colombo')))->format('Y-m-d');
+    // Legacy/pre-login query dates must not be selected after authentication.
+    $loginPath='login.php?room_id='.$loginRoom.'&check_in='.$loginDay.'&check_out='.$loginOut;
+    $response=request($loginPath,['email'=>$testPhone,'password'=>$testPassword,'csrf'=>$token],$anon);
     verifyHttp($response['location']==='verify_otp.php','phone and password require email OTP');
     $otpCheck=$pdo->prepare("SELECT COUNT(*) FROM hms_notifications WHERE event_name='otp' AND recipient=? AND status='sent'");
     $otpCheck->execute([$account['email']]);
     verifyHttp((int)$otpCheck->fetchColumn()===1,'OTP sent to registered email');
+    verifyHttp(preg_match('/greenleaf_hms=([^;]+)/',$response['cookie'],$customerOtpMatch)===1,'customer OTP rotates session');
+    $customerOtpSid=$customerOtpMatch[1];
+    $customerOtpForm=request('verify_otp.php',null,$customerOtpSid);
+    $pdo->prepare('UPDATE hms_otps SET code_hash=? WHERE user_id=? AND used_at IS NULL')->execute([password_hash('123456',PASSWORD_DEFAULT),$users[0]]);
+    $customerVerified=request('verify_otp.php',['csrf'=>pageCsrf($customerOtpForm),'code'=>'123456','action'=>'verify'],$customerOtpSid);
+    verifyHttp($customerVerified['location']==='bookroom.php?id='.$loginRoom,'OTP keeps selected room but drops pre-login dates');
+    verifyHttp(preg_match('/greenleaf_hms=([^;]+)/',$customerVerified['cookie'],$customerLoggedMatch)===1,'customer OTP login rotates session');
+    $customerLogged=$customerLoggedMatch[1];$sessions[]=[$customerLogged,''];
+    $customerFreshRoom=request($customerVerified['location'],null,$customerLogged)['body'];
+    verifyHttp(str_contains($customerFreshRoom,'name="check_in" min="'.$loginDay.'" value=""') && str_contains($customerFreshRoom,'name="check_out" min="'.$loginOut.'" value=""') && !str_contains($customerFreshRoom,'Continue to booking'),'post-OTP room dates start blank');
     $resetSid=bin2hex(random_bytes(24));
     $csrfReset=bin2hex(random_bytes(32));
     session_id($resetSid);session_start();$_SESSION=['csrf'=>$csrfReset];session_write_close();
@@ -430,7 +445,17 @@ try {
     $in=(new DateTimeImmutable('today',new DateTimeZone('Asia/Colombo')))->format('Y-m-d');
     $out=(new DateTimeImmutable('tomorrow',new DateTimeZone('Asia/Colombo')))->format('Y-m-d');
     $roomLink='bookroom.php?id='.$room['id'].'&check_in='.$in.'&check_out='.$out;
-    verifyHttp(str_contains(request($roomLink)['body'],'Sign in to book'),'public booking page shows availability');
+    $publicRoom=request($roomLink)['body'];
+    verifyHttp(str_contains($publicRoom,'Sign in to book') && !str_contains($publicRoom,'name="check_in"') && !str_contains($publicRoom,'name="check_out"') && !str_contains($publicRoom,'Continue to booking'),'anonymous room ignores dates and requires login');
+    $publicRooms=request('rooms.php?check_in='.$in.'&check_out='.$out)['body'];
+    verifyHttp(!str_contains($publicRooms,'name="check_in"') && !str_contains($publicRooms,'rooms available</strong>') && str_contains($publicRooms,'View room'),'anonymous room catalogue has no date inputs');
+    foreach(['index.php','rooms.php','bookroom.php?id='.$room['id']] as $datePage){
+        $blank=request($datePage,null,$sid)['body'];
+        verifyHttp(str_contains($blank,'name="check_in" min="'.$in.'" value=""') && str_contains($blank,'name="check_out" min="'.$out.'" value=""') && !str_contains($blank,'Continue to booking'),'customer manually chooses dates on '.$datePage);
+    }
+    verifyHttp(request('booking.php?room_id='.$room['id'].'&check_in='.$in.'&check_out='.$out)['location']==='login.php?room_id='.$room['id'],'direct unauthenticated booking drops date parameters');
+    $badDates=request('bookroom.php?id='.$room['id'].'&check_in='.$out.'&check_out='.$in,null,$sid)['body'];
+    verifyHttp(str_contains($badDates,'alert error') && !str_contains($badDates,'Continue to booking'),'invalid explicit dates cannot continue');
     $adminBook=request($roomLink,null,$admin)['body'];
     verifyHttp(str_contains($adminBook,'Sign in to book') && !str_contains($adminBook,'admin_dashboard.php') && !str_contains($adminBook,'Make reception booking'),'admin cookie alone is anonymous on public booking');
     $mixed='greenleaf_admin='.$admin.'; greenleaf_hms='.$sid;

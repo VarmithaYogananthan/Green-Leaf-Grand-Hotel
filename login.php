@@ -37,13 +37,13 @@ if ($roomId > 0) {
     }
 
     $_SESSION['booking_return'] =
-        'bookroom.php?id=' . (int) $selectedRoom['id'].glDateSuffix($_GET);
+        'bookroom.php?id=' . (int) $selectedRoom['id'];
 }
 
 // 1. REDIRECT ALREADY LOGGED-IN CUSTOMER
 
 if ($existingUser = guest()) {
-    if($selectedRoom&&$existingUser['role']==='admin')redirect('bookroom.php?id='.$roomId.glDateSuffix($_GET));
+    if($selectedRoom&&$existingUser['role']==='admin')redirect('bookroom.php?id='.$roomId);
     redirect(postLoginDestination($existingUser));
 }
 
@@ -62,7 +62,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!is_string($_POST['csrf'] ?? null) || !is_string($_SESSION['csrf'] ?? null)
         || $_SESSION['csrf'] === '' || !hash_equals($_SESSION['csrf'], $_POST['csrf'])) {
         $freshPage = $adminPortal ? 'admin_login.php' : 'login.php';
-        header('Location: '.$freshPage.'?expired=1'.($roomId ? '&room_id='.$roomId.glDateSuffix($_GET) : ''), true, 303);
+        header('Location: '.$freshPage.'?expired=1'.($roomId ? '&room_id='.$roomId : ''), true, 303);
         exit;
     }
     // CSRF protection
@@ -887,7 +887,7 @@ uiHeader($adminPortal ? 'Administrator Login' : 'Guest Login', $adminPortal);
         <!-- LOGIN FORM -->
 
         <form method="POST"
-            action="<?= $adminPortal ? 'admin_login.php' : ($selectedRoom ? h('login.php?room_id='.(int)$selectedRoom['id'].glDateSuffix($_GET)) : 'login.php') ?>"
+            action="<?= $adminPortal ? 'admin_login.php' : ($selectedRoom ? h('login.php?room_id='.(int)$selectedRoom['id']) : 'login.php') ?>"
             id="loginForm">
 
             <?= csrfInput() ?>
