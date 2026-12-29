@@ -76,5 +76,5 @@ uiHeader('Admin search');
 <?php elseif($category!=='all'&&$res['count']>$limit):?><p class="actions"><?php if($page>1):?><a class="btn muted" href="?<?=h(http_build_query(['q'=>$q,'category'=>$key,'page'=>$page-1]))?>">Previous</a><?php endif;?><span>Page <?=$page?> / <?=max(1,(int)ceil($res['count']/$limit))?></span><?php if($page*$limit<$res['count']):?><a class="btn" href="?<?=h(http_build_query(['q'=>$q,'category'=>$key,'page'=>$page+1]))?>">Next</a><?php endif;?></p><?php endif;?>
 <?php endif;?></section>
 <?php endforeach;else:?><p>Search by any recorded field, or enter several words to narrow down results.</p><?php endif;?>
-</div></div><script src="greenleaf_admin_tools.js?v=2" defer></script>
+</div></div>
 <?php uiFooter();?>

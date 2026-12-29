@@ -29,10 +29,14 @@ function glDeskWeek(PDO $pdo, DateTimeImmutable $start): array {
     $days=glDeskDays($start);
     $q=$pdo->prepare("SELECT id,room_id,reference,guest_name,status,check_in,check_out,hold_expires_at
         FROM hms_bookings WHERE check_in < ? AND check_out > ?
-        AND (status IN ('confirmed','checked_in','checkout_pending','completed') OR (status='held' AND hold_expires_at>UTC_TIMESTAMP()))
+        AND ".glBlockingBookingSql()."
         ORDER BY check_in,id");
     $q->execute([$start->modify('+7 days')->format('Y-m-d'),$days[0]]);
-    return glDeskGrid($q->fetchAll(),$days);
+    $rows=$q->fetchAll();
+    // Display-only review label: unknown records still block the room in the calendar.
+    foreach($rows as &$row)$row['status']=glBookingStatus($row)??'needs_review';
+    unset($row);
+    return glDeskGrid($rows,$days);
 }
 function glDeskAvailability(array $rooms,array $grid,string $day): array {
     $active=$busy=$disabled=0;
@@ -66,5 +70,5 @@ function glDeskWork(PDO $pdo): ?array {
     }catch(PDOException $e){error_log('Front desk work: '.$e->getMessage());return null;}
 }
 function glDeskStatus(string $status): string {
-    return ['held'=>'Payment hold','confirmed'=>'Reserved','checked_in'=>'Checked in','checkout_pending'=>'Checkout pending','completed'=>'Completed'][$status]??ucwords(str_replace('_',' ',$status));
+    return ['held'=>'Payment hold','confirmed'=>'Reserved','checked_in'=>'Checked in','checkout_pending'=>'Checkout pending','completed'=>'Completed','needs_review'=>'Needs review'][$status]??ucwords(str_replace('_',' ',$status));
 }

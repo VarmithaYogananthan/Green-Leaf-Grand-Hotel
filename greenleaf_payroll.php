@@ -108,5 +108,5 @@ uiHeader('Staff payroll & attendance');
 <div class="table-scroll"><table><thead><tr><th>Date</th><th>Arrived</th><th>Left</th><th>Elapsed work time</th><th>Last recorded by</th></tr></thead><tbody><?php foreach($attendance as $a):$minutes=$a['left_at']?max(0,(int)((strtotime($a['left_at'])-strtotime($a['arrived_at']))/60)):0;?><tr><td><?=h((string)$a['work_date'])?></td><td><?=h((string)$a['arrived_at'])?></td><td><?=h((string)($a['left_at']??'Still at work / not recorded'))?></td><td><?=$a['left_at']?intdiv($minutes,60).'h '.($minutes%60).'m':'—'?></td><td><?=(int)$a['recorded_by']===0?'Staff (self-reported)':'Administrator'?></td></tr><?php endforeach;?></tbody></table></div>
 <?php endif;?></section>
 <?php else:?><p>No staff yet. <a href="greenleaf_staff_details.php#staff-form">Add staff</a>.</p><?php endif;?>
-</div></div><script src="greenleaf_admin_tools.js?v=2" defer></script>
+</div></div>
 <?php uiFooter();?>

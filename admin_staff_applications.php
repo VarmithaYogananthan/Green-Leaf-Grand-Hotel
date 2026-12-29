@@ -43,4 +43,4 @@ uiHeader('Staff registration approvals');$glAdminPage='staff-applications';requi
 <?php elseif($r['staff_id']):?><p>Staff ID: <?=h((string)$r['staff_code'])?> · <a href="greenleaf_staff_details.php?edit=<?=(int)$r['staff_id']?>#staff-form">Staff profile</a> · <a href="staff_access.php?staff_id=<?=(int)$r['staff_id']?>">Manage login</a></p><?php endif;?>
 <?php if($r['decision_note']):?><p>Decision note: <?=h($r['decision_note'])?></p><?php endif;?>
 </section><?php endforeach;?>
-</div></div><script src="greenleaf_admin_tools.js?v=2" defer></script><?php uiFooter();?>
+</div></div><?php uiFooter();?>

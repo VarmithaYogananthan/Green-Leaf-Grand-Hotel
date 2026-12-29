@@ -46,7 +46,8 @@ $glNavGroups = [
     'System' => ['gl-notifications','search'],
 ];
 ?>
-<link rel="stylesheet" href="greenleaf_admin_pro.css?v=4">
+<link rel="stylesheet" href="greenleaf_admin_pro.css?v=5">
+<script src="greenleaf_admin_tools.js?v=3" defer></script>
 <div class="gl-admin-layout">
 <button type="button" id="gl-nav-toggle" class="gl-nav-toggle" aria-expanded="false" aria-controls="gl-admin-nav">☰ <?=$glIsManager?'Manager':'Admin'?> menu</button>
 <aside class="gl-admin-nav" id="gl-admin-nav" aria-label="<?=$glIsManager?'Manager':'Admin'?> navigation">
@@ -54,7 +55,7 @@ $glNavGroups = [
     <nav>
         <?php foreach($glNavGroups as $group=>$keys): $visible=array_intersect($keys,array_keys($glNav));if(!$visible)continue;?>
         <div class="gl-nav-group"><span class="gl-nav-group-label"><?=h($group)?></span>
-        <?php foreach ($visible as $glKey): [$glLabel,$glHref]=$glNav[$glKey];$glActive=$glKey===($glIsDashboard?'gl-dashboard':$glAdminPage); ?>
+        <?php foreach ($visible as $glKey): [$glLabel,$glHref]=$glNav[$glKey];$glActive=!$glIsDashboard && $glKey===$glAdminPage; ?>
             <a href="<?=h($glHref)?>" data-gl-nav="<?=h($glKey)?>"<?=$glActive?' class="gl-active" aria-current="page"':''?>><?=h($glLabel)?></a>
         <?php endforeach; ?></div><?php endforeach;?>
     </nav>

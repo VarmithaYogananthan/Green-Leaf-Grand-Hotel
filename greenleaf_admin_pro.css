@@ -133,3 +133,32 @@ a.desk-slot:hover{outline:2px solid currentColor}
 .gl-growth-bar.leaf{background:#21633e}.gl-growth-bar.gold{background:#b98b3a}
 .gl-hold-clock{font-variant-numeric:tabular-nums}.desk-slot.held:has(.gl-hold-clock[data-expired]){opacity:.65}
 @media(max-width:1050px){.gl-growth-grid{grid-template-columns:1fr}}
+
+/* A hash fragment is not sent to PHP. Keep the sidebar accurate before/without JS.
+   The JS-enhanced view owns aria-current; ordinary pages keep server-side active state. */
+.gl-admin-nav nav a:hover {background:#ffffff12}
+.gl-admin-nav nav a.gl-active,.gl-admin-nav nav a[aria-current="page"] {
+    background:#ffffff2c;border-left-color:#d8b875;color:#fff;font-weight:700
+}
+.gl-admin-layout:has(> .gl-dashboard-views:not(.gl-views-ready)):not(:has(> .gl-dashboard-views > .gl-screen:target, > .gl-dashboard-views #activity-prices:target)) > .gl-admin-nav a[data-gl-nav="gl-dashboard"],
+.gl-admin-layout:has(> .gl-dashboard-views:not(.gl-views-ready) > #gl-dashboard:target) > .gl-admin-nav a[data-gl-nav="gl-dashboard"],
+.gl-admin-layout:has(> .gl-dashboard-views:not(.gl-views-ready) > #gl-growth:target) > .gl-admin-nav a[data-gl-nav="gl-growth"],
+.gl-admin-layout:has(> .gl-dashboard-views:not(.gl-views-ready) > #gl-calendar:target) > .gl-admin-nav a[data-gl-nav="gl-calendar"],
+.gl-admin-layout:has(> .gl-dashboard-views:not(.gl-views-ready) > #gl-frontdesk:target) > .gl-admin-nav a[data-gl-nav="gl-frontdesk"],
+.gl-admin-layout:has(> .gl-dashboard-views:not(.gl-views-ready) > #gl-bookings:target) > .gl-admin-nav a[data-gl-nav="gl-bookings"],
+.gl-admin-layout:has(> .gl-dashboard-views:not(.gl-views-ready) > #gl-reception:target) > .gl-admin-nav a[data-gl-nav="gl-reception"],
+.gl-admin-layout:has(> .gl-dashboard-views:not(.gl-views-ready) > #gl-rooms:target) > .gl-admin-nav a[data-gl-nav="gl-rooms"],
+.gl-admin-layout:has(> .gl-dashboard-views:not(.gl-views-ready) > #staff-details:target) > .gl-admin-nav a[data-gl-nav="staff-details"],
+.gl-admin-layout:has(> .gl-dashboard-views:not(.gl-views-ready) > #gl-payroll:target) > .gl-admin-nav a[data-gl-nav="gl-payroll"],
+.gl-admin-layout:has(> .gl-dashboard-views:not(.gl-views-ready) > #payment-records:target) > .gl-admin-nav a[data-gl-nav="payment-records"],
+.gl-admin-layout:has(> .gl-dashboard-views:not(.gl-views-ready) > #gl-activities:target) > .gl-admin-nav a[data-gl-nav="gl-activities"],
+.gl-admin-layout:has(> .gl-dashboard-views:not(.gl-views-ready) > #gl-rates:target) > .gl-admin-nav a[data-gl-nav="gl-rates"],
+.gl-admin-layout:has(> .gl-dashboard-views:not(.gl-views-ready) > #gl-refunds:target) > .gl-admin-nav a[data-gl-nav="gl-refunds"],
+.gl-admin-layout:has(> .gl-dashboard-views:not(.gl-views-ready) > #gl-reconciliation:target) > .gl-admin-nav a[data-gl-nav="gl-reconciliation"],
+.gl-admin-layout:has(> .gl-dashboard-views:not(.gl-views-ready) > #gl-chargebacks:target) > .gl-admin-nav a[data-gl-nav="gl-chargebacks"],
+.gl-admin-layout:has(> .gl-dashboard-views:not(.gl-views-ready) > #gl-notifications:target) > .gl-admin-nav a[data-gl-nav="gl-notifications"],
+.gl-admin-layout:has(> .gl-dashboard-views:not(.gl-views-ready) #activity-prices:target) > .gl-admin-nav a[data-gl-nav="gl-activities"] {
+    background:#ffffff2c;border-left-color:#d8b875;color:#fff;font-weight:700
+}
+.desk-dot.needs_review{background:#986345}
+.desk-slot.needs_review{background:#f2e1d4;color:#713d26}
