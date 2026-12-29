@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/property-profile.php';
 require_once __DIR__.'/greenleaf_admin_session.php';
+require_once __DIR__.'/greenleaf_customer_hold.php';
 function cfg(string $key, mixed $default=''): mixed { global $cfg; return $cfg[$key] ?? $default; }
 function glStaffPortalEnabled(): bool { return cfg('staff_portal_enabled',true)===true; }
 function baseUrl(string $path=''): string { return rtrim((string)cfg('base_url'), '/').'/'.ltrim($path,'/'); }
@@ -99,9 +100,12 @@ function uiHeader(string $title, bool $adminAuth=false): void {
         ?'<script defer src="assets/admin-session.js?v=1" data-csrf="'.h(csrf()).'" data-idle="'.GL_ADMIN_IDLE_SECONDS.'" data-presence="'.GL_ADMIN_PRESENCE_SECONDS.'"></script>'
         :'';
 
+    $customerHold=!$isAdmin&&$user&&$user['role']==='customer'?glCurrentCustomerHold():null;
+    $customerHoldScript=$customerHold?'<script defer src="assets/hold-clock.js?v=2" data-session-hold-seconds="'.$customerHold['seconds'].'"></script>':'';
+
     echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
         .($isAdmin?'<meta name="robots" content="noindex,nofollow">':'')
-        .'<meta name="theme-color" content="#440101"><title>'.h($title).' | '.$name.'</title><link rel="icon" type="image/png" href="image/GreenLeafGrandlogo.png?v=2"><link rel="apple-touch-icon" href="image/GreenLeafGrandlogo.png"><link rel="stylesheet" href="assets/hotel.css?v=4"><link rel="stylesheet" href="assets/product.css?v=2">'.$adminSessionScript.'</head><body class="gl-portal-'.($isAdmin?'admin':'guest').'">'
+        .'<meta name="theme-color" content="#440101"><title>'.h($title).' | '.$name.'</title><link rel="icon" type="image/png" href="image/GreenLeafGrandlogo.png?v=2"><link rel="apple-touch-icon" href="image/GreenLeafGrandlogo.png"><link rel="stylesheet" href="assets/hotel.css?v=4"><link rel="stylesheet" href="assets/product.css?v=2">'.$adminSessionScript.$customerHoldScript.'</head><body class="gl-portal-'.($isAdmin?'admin':'guest').'">'
         .'<a class="gl-skip" href="#main-content">Skip to content</a><header class="top"><a class="brand" href="'.($isAdmin?($user?'admin_dashboard.php':'admin_login.php'):'index.php').'"><img src="image/GreenLeafGrandlogo.png" alt=""><span>'.$name.'<small>'.($isAdmin?'Administration':'Hotel &amp; stays').'</small></span></a>';
     if ($isAdmin) {
         echo '<nav aria-label="Administrator navigation">'.($user?$nav('admin_dashboard.php','Admin dashboard').'<form method="post" action="admin_logout.php">'.csrfInput().'<button class="link" type="submit">Logout</button></form>':'<span class="gl-portal-label">Secure administration</span>').'</nav>';
@@ -113,6 +117,9 @@ function uiHeader(string $title, bool $adminAuth=false): void {
     }
     echo '</header><main id="main-content" class="wrap">';
     showFlash();
+    if($customerHold&&$page!=='payment.php'){
+        echo '<div class="gl-hold-notice" role="status"><div><strong>Room temporarily held</strong><div class="small">Confirm within 30 minutes to avoid automatic sign-out.</div></div><strong data-hold-seconds="'.$customerHold['seconds'].'">Payment hold</strong><a class="btn" href="payment.php?id='.$customerHold['id'].'">Resume payment</a></div>';
+    }
 }
 function uiFooter(): void {
     $property=glProperty(); $name=h($property['name']);

@@ -8,6 +8,7 @@ $b=viewBooking((int)($_GET['id']??0));$id=(int)$b['id'];
 if(glBookingStatus($b)===null)glBookingReviewPage($b);
 expireDueHolds(1,$id);
 $b=viewBooking($id);$u=guest();
+if(($u['role']??'')==='customer')glTrackCustomerHold($b);
 if(glBookingStatus($b)===null)glBookingReviewPage($b);
 $cancelled=in_array($b['status'],['cancelled','expired'],true);
 $demo=demoLedger($id);
@@ -21,8 +22,9 @@ $q=$pdo->prepare('SELECT channel,status,created_at FROM hms_notifications WHERE 
 $noticeEvent=$b['status']==='checkout_pending'&&$due<0.01?'checkout_payment':$b['status'];
 $q->execute([$id,$noticeEvent]);$notices=[];foreach($q->fetchAll() as $n) if (!isset($notices[$n['channel']])) $notices[$n['channel']]=$n;
 uiHeader('Booking '.$b['reference']);
-if (in_array($b['status'],['held','confirmed','checked_in','checkout_pending','completed'],true) && ($parkingRoute=bookingParkingRoute($b))!=='') {
-    echo '<p class="panel"><strong>Parking</strong> · '.h($parkingRoute).'</p>';
+if (($parkingRoute=bookingParkingRoute($b))!=='') {
+    $released=in_array($b['status'],['completed','cancelled','expired'],true);
+    echo '<p class="panel"><strong>Parking</strong> · '.h($parkingRoute).($released?' · <strong>Released</strong>':' · <strong>Reserved</strong>').'</p>';
 }
 ?>
 <section class="panel">

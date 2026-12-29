@@ -4,6 +4,7 @@ $u=requireCustomer();
 expireDueHolds(100);
 $q=$pdo->prepare('SELECT b.*,r.room_name,r.room_number FROM hms_bookings b JOIN hms_rooms r ON r.id=b.room_id WHERE b.user_id=? ORDER BY b.id DESC');
 $q->execute([$u['id']]);$bookings=$q->fetchAll();
+foreach($bookings as $heldRow)glTrackCustomerHold($heldRow);
 // This is a display-only classification; never modify an unverified booking in the database.
 foreach($bookings as &$bookingRow){$bookingRow['status']=glBookingStatus($bookingRow)??'needs_review';}unset($bookingRow);
 $live=['held','confirmed','checked_in','checkout_pending','needs_review'];

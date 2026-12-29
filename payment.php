@@ -9,6 +9,7 @@ expireDueHolds(1,$id);
 $b=viewBooking($id);
 if(glBookingStatus($b)===null)glBookingReviewPage($b);
 $held=canConfirmAtReception($b,time());
+if($held)glTrackCustomerHold($b);
 $checkout=$b['status']==='checkout_pending';
 $ledger=demoLedger($id);
 $due=checkoutDue((float)($checkout?$b['final_total']:$b['total_amount']),netPaidAmount($id)+$ledger['net']);
@@ -80,15 +81,14 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
         elseif($prepay)bookingNotice($id,'confirmed',true);
         elseif($checkout)bookingNotice($id,'checkout_payment');
     }catch(Throwable $e){error_log('Demo notice failure: '.$e->getMessage());}
-    unset($_SESSION['payment_resume']);
+    glForgetCustomerHold($id);
     flash('Demo payment successful · '.$ref.'. No real money collected.','success');
     redirect('booking_details.php?id='.$id);
 }
 uiHeader('Payment options');
 if($held):
 ?>
-<div class="gl-hold-notice" role="status"><div><strong>Room reserved temporarily</strong><div class="small">Payment hold ends <?=h(hotelLocalTime($b['hold_expires_at']))?>. Confirm before then.</div></div><strong data-hold-seconds="<?=max(0,strtotime($b['hold_expires_at'].' UTC')-time())?>">Payment hold</strong><a href="payment.php?id=<?=$id?>" data-hold-refresh hidden>Refresh reservation</a></div>
-<script src="assets/hold-clock.js?v=1" defer></script>
+<div class="gl-hold-notice" role="status"><div><strong>Room reserved temporarily</strong><div class="small">Payment hold ends <?=h(hotelLocalTime($b['hold_expires_at']))?>. Confirm before then to avoid automatic sign-out.</div></div><strong data-hold-seconds="<?=max(0,strtotime($b['hold_expires_at'].' UTC')-time())?>">Payment hold</strong><a href="payment.php?id=<?=$id?>" data-hold-refresh hidden>Refresh reservation</a></div>
 <?php endif; ?>
 <?php
 if ($demoEnabled):

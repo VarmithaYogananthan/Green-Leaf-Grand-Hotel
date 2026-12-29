@@ -68,3 +68,11 @@ require_once dirname(__DIR__).'/greenleaf_growth.php';
 $periods=glGrowthPeriods(new DateTimeImmutable('2027-01-02',new DateTimeZone('Asia/Colombo')));
 check(count($periods)===6&&$periods[0]['start']->format('Y-m-d')==='2026-08-01'&&$periods[5]['end']->format('Y-m-d')==='2027-01-03','growth dates cross year and stop at today');
 echo "Admin session and growth period tests passed\n";
+
+
+require_once dirname(__DIR__).'/stay-guide.php';
+$floorTotals=[1=>0,2=>0,3=>0];
+for($n=101;$n<=145;$n++)$floorTotals[glLevel(['room_number'=>(string)$n])]++;
+check($floorTotals===[1=>15,2=>15,3=>15],'45 legacy rooms occupy 15 rooms per floor');
+foreach(['101'=>1,'115'=>1,'116'=>2,'130'=>2,'131'=>3,'145'=>3,'201'=>2,'301'=>3,'F145'=>1,'001'=>0,'suite'=>4] as $number=>$expected)check(glLevel(['room_number'=>(string)$number])===$expected,'floor assignment '.$number);
+echo "Room floor directory tests passed\n";

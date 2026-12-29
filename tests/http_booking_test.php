@@ -557,6 +557,14 @@ try {
     verifyHttp(str_contains($publicRoom,'Sign in to book') && !str_contains($publicRoom,'name="check_in"') && !str_contains($publicRoom,'name="check_out"') && !str_contains($publicRoom,'Continue to booking'),'anonymous room ignores dates and requires login');
     $publicRooms=request('rooms.php?check_in='.$in.'&check_out='.$out)['body'];
     verifyHttp(!str_contains($publicRooms,'name="check_in"') && !str_contains($publicRooms,'rooms available</strong>') && str_contains($publicRooms,'View room'),'anonymous room catalogue has no date inputs');
+    foreach([1=>'Room 101',2=>'Room 201',3=>'Room 301'] as $floor=>$expectedRoom){
+        $floorPage=request('rooms.php?floor='.$floor)['body'];
+        verifyHttp(str_contains($floorPage,'id="level'.$floor.'"')&&str_contains($floorPage,$expectedRoom),'selected floor displays its own rooms');
+        foreach([0,1,2,3] as $otherFloor)if($otherFloor!==$floor)verifyHttp(!str_contains($floorPage,'id="level'.$otherFloor.'"'),'unselected floor hidden');
+    }
+    $floorPage=request('rooms.php?floor=2&check_in='.$in.'&check_out='.$out,null,$sid)['body'];
+    verifyHttp(str_contains($floorPage,'name="floor" value="2"')&&str_contains($floorPage,'floor=3#level3')&&!str_contains($floorPage,'id="level1"'),'floor navigation preserves date selection');
+
     foreach(['index.php','rooms.php','bookroom.php?id='.$room['id']] as $datePage){
         $blank=request($datePage,null,$sid)['body'];
         verifyHttp(str_contains($blank,'name="check_in" min="'.$in.'" value=""') && str_contains($blank,'name="check_out" min="'.$out.'" value=""') && !str_contains($blank,'Continue to booking'),'customer manually chooses dates on '.$datePage);
@@ -749,7 +757,14 @@ try {
     $pdo->prepare("UPDATE hms_bookings SET hold_expires_at=NULL WHERE id=?")->execute([$invalidHold]);
     verifyHttp(str_contains(request('payment.php?id='.$invalidHold,null,$sid)['body'],'Room hold expired')&&booking($invalidHold)['status']==='expired','legacy null expiry released safely');
     $prepay=createBooking(array_replace($demoData,['check_in'=>$later,'check_out'=>$laterEnd]));$ids[]=$prepay;
+    [$confirmSid,$confirmCsrf]=sessionFor($users[0],'customer');$sessions[]=[$confirmSid,$confirmCsrf];
+    $deadline=strtotime(booking($prepay)['hold_expires_at'].' UTC')-time();
+    verifyHttp($deadline>=1790&&$deadline<=1800,'new booking hold lasts thirty minutes');
+    verifyHttp(str_contains(request('payment.php?id='.$prepay,null,$confirmSid)['body'],'data-session-hold-seconds'),'payment page arms session countdown');
+    verifyHttp(str_contains(request('rooms.php',null,$confirmSid)['body'],'Resume payment'),'hold timer follows guest onto other pages');
     request('customer_booking_action.php',['csrf'=>$csrf,'booking_id'=>$prepay,'action'=>'pay_at_reception'],$sid);
+    $confirmedTab=request('dashboard.php',null,$confirmSid);
+    verifyHttp($confirmedTab['status']===200&&!str_contains($confirmedTab['body'],'data-session-hold-seconds'),'confirmation in another tab prevents automatic logout');
     $prequote=number_format((float)booking($prepay)['total_amount'],2,'.','');
     $success=request('payment.php?id='.$prepay,['csrf'=>$csrf,'method'=>'credit','result'=>'success','quote'=>$prequote,'demo_card_check'=>'demo:credit'],$sid);
     verifyHttp($success['location']==='booking_details.php?id='.$prepay&&count(demoLedger($prepay)['rows'])===1&&demoLedger($prepay)['rows'][0]['method']==='Credit card'&&paidAmount($prepay)===0.0,'confirmed unpaid balance can be settled with separate credit card demo');
@@ -764,6 +779,10 @@ try {
     request('booking_activities.php',['services'=>[$parkingId],'csrf'=>$csrf],$sid);
     $map=request('booking_payment.php',null,$sid)['body'];
     verifyHttp(str_contains($map,'leafLot') && preg_match('/name="quoted_total" value="([0-9.]+)"/',$map,$matches)===1,'parking review and quote');
+    $parkingLive=request('parking_availability.php',null,$sid);
+    verifyHttp($parkingLive['status']===200&&isset(json_decode($parkingLive['body'],true)['taken']),'live parking availability returned for active draft');
+    verifyHttp(request('parking_availability.php')['status']===403,'parking availability needs owned draft');
+
     $params=['csrf'=>$csrf,'quoted_total'=>$matches[1],'vehicle'=>'bike','bay'=>'P30'];
     verifyHttp(str_contains(request('booking_payment.php',$params,$sid)['body'],'Space unavailable'),'bike cannot take car space');
     $params['vehicle']='van';
@@ -774,6 +793,34 @@ try {
     verifyHttp(request('booking_payment.php',null,$sid)['location']==='payment.php?id='.$id,'recover active hold');
     $pdo->prepare("UPDATE hms_bookings SET status='cancelled' WHERE id=?")->execute([$id]);
     verifyHttp(!in_array('P30',parkingTaken($start,$end),true),'cancel releases space');
+    // A real checkout releases its assigned bay without deleting its receipt or route.
+    $checkoutParking=createWebsiteHold(array_replace($demoData,['check_in'=>$start,'check_out'=>$end,'services'=>[$parkingId],'vehicle'=>'car','bay'=>'P30']),true);$ids[]=$checkoutParking;
+    $checkoutQuote=number_format((float)booking($checkoutParking)['total_amount'],2,'.','');
+    $checkoutPayment=request('payment.php?id='.$checkoutParking,['csrf'=>$csrf,'method'=>'online','online_provider'=>'Demo wallet','result'=>'success','quote'=>$checkoutQuote],$sid);
+    verifyHttp($checkoutPayment['location']==='booking_details.php?id='.$checkoutParking,'parking checkout fixture confirmed');
+    // The disposable fixture is already in-house; simulate its scheduled departure today.
+    $yesterday=(new DateTimeImmutable($in))->modify('-1 day')->format('Y-m-d');
+    $pdo->prepare("UPDATE hms_bookings SET status='checked_in',check_in=?,check_out=?,checked_in_at=UTC_TIMESTAMP() WHERE id=?")->execute([$yesterday,$in,$checkoutParking]);
+    verifyHttp(in_array('P30',parkingTaken($in,$out),true),'parking remains occupied until actual check-out even on departure day');
+    request('admin_action.php',['csrf'=>$adminCsrf,'booking_id'=>$checkoutParking,'action'=>'prepare_checkout'],$admin);
+    verifyHttp(booking($checkoutParking)['status']==='checkout_pending'&&in_array('P30',parkingTaken($in,$out),true),'pending checkout still holds parking');
+    request('admin_action.php',['csrf'=>$adminCsrf,'booking_id'=>$checkoutParking,'action'=>'complete_checkout'],$admin);
+    verifyHttp(booking($checkoutParking)['status']==='completed'&&!in_array('P30',parkingTaken($in,$out),true),'completed checkout immediately releases bay');
+    verifyHttp(str_contains(request('booking_details.php?id='.$checkoutParking,null,$sid)['body'],'Released'),'receipt retains released parking history');
+    // Auto sign-out affects only the customer session with this active unpaid hold.
+    $expPark=createWebsiteHold(array_replace($demoData,['check_in'=>$start,'check_out'=>$end,'services'=>[$parkingId],'vehicle'=>'van','bay'=>'P30']),true);$ids[]=$expPark;
+    [$expSid,$expCsrf]=sessionFor($users[0],'customer');$sessions[]=[$expSid,$expCsrf];
+    verifyHttp(str_contains(request('payment.php?id='.$expPark,null,$expSid)['body'],'data-session-hold-seconds'),'unpaid parking hold starts timer');
+    $pdo->prepare("UPDATE hms_bookings SET hold_expires_at=UTC_TIMESTAMP()-INTERVAL 1 SECOND WHERE id=?")->execute([$expPark]);
+    $expiredSession=request('rooms.php',null,$expSid);
+    verifyHttp($expiredSession['status']===303&&$expiredSession['location']==='login.php'&&booking($expPark)['status']==='expired','unconfirmed hold expires and signs guest out on any public page');
+    verifyHttp(preg_match('/greenleaf_hms=([^;]+)/',$expiredSession['cookie'],$loggedOutMatch)===1,'customer session cookie rotates');
+    $loggedOutSid=$loggedOutMatch[1];$sessions[]=[$loggedOutSid,''];
+    verifyHttp(str_contains(request('login.php',null,$loggedOutSid)['body'],'30-minute room hold expired'),'expiry reason visible on login');
+    verifyHttp(request('dashboard.php',null,$loggedOutSid)['location']==='login.php'&&request('admin_dashboard.php',null,$admin)['status']===200,'expired customer session cannot access dashboard or affect admin');
+    require_once dirname(__DIR__).'/greenleaf_availability.php';
+    verifyHttp(!in_array('P30',parkingTaken($start,$end),true)&&!isset(glBookedRooms($pdo,$start,$end)[(int)$room['id']]),'expired hold releases room and parking without a new payment');
+
     // Exercise the older WAMP column-label casing through a complete payment flow.
     // This script can run only against the disposable CI environment (checked above).
     $enum="ENUM('held','confirmed','checked_in','checkout_pending','completed','cancelled','expired')";

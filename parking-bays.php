@@ -17,12 +17,17 @@ function parkingDetails(array $b): ?array {
 }
 function parkingTaken(string $start,string $end): array {
     global $pdo;
+    $today=(new DateTimeImmutable('today',new DateTimeZone('Asia/Colombo')))->format('Y-m-d');
     $q=$pdo->prepare("SELECT source,external_reference FROM hms_bookings
         WHERE source='website' AND external_reference LIKE 'GLP-%'
-        AND check_in < ? AND check_out > ? AND
-        (status IN ('confirmed','checked_in','checkout_pending') OR
-        (status='held' AND hold_expires_at>UTC_TIMESTAMP()))");
-    $q->execute([$end,$start]);
+        AND check_in < ?
+        AND (check_out > ? OR (status IN ('checked_in','checkout_pending') AND ? <= ?))
+        AND (status IN ('confirmed','checked_in','checkout_pending') OR
+        (status='held' AND hold_expires_at>UTC_TIMESTAMP()) OR status IS NULL)");
+    // A current guest still occupies their space on departure day until reception
+    // completes checkout, even if the scheduled end date has already passed.
+    // Completed/cancelled/expired reservations never reserve the space.
+    $q->execute([$end,$start,$start,$today]);
     $taken=[];
     foreach ($q->fetchAll() as $b) {
         if ($info=parkingDetails($b)) $taken[]=$info['bay'];

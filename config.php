@@ -88,3 +88,6 @@ try {
 require_once __DIR__.'/domain.php';
 require_once __DIR__.'/jwt.php';
 require_once __DIR__.'/lib.php';
+
+require_once __DIR__.'/greenleaf_customer_hold.php';
+glCustomerHoldGuard();

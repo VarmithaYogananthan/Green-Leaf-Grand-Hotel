@@ -20,6 +20,7 @@ try {
         throw new DomainException('Invalid booking action.');
     }
     $pdo->commit();
+    glForgetCustomerHold($id);
 } catch(Throwable $e) {
     if ($pdo->inTransaction()) $pdo->rollBack();
     if (!$e instanceof DomainException) error_log('Booking action failed: '.$e->getMessage());
