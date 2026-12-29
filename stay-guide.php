@@ -10,7 +10,14 @@ const GL_EXTRAS=[
 'spa'=>[2,'Wellness lounge','Choose a treatment time with reception before your visit.'],
 'pool'=>[3,'Pool terrace','Bring your swimwear for a dip on the upper terrace.']];
 function glLevel(array $r): int {
-    return preg_match('/^F?([0-3])\d{2}[a-z]?$/i',trim((string)$r['room_number']),$m)?(int)$m[1]:4;
+    $number=trim((string)($r['room_number']??''));
+    // The hotel's original 45-room catalogue uses plain numbers 101–145.
+    // Allocate its existing physical rooms over three floors without renumbering.
+    if(preg_match('/^1[0-4][0-9]$/D',$number)){
+        $n=(int)$number;
+        if($n>=101&&$n<=145)return 1+intdiv($n-101,15);
+    }
+    return preg_match('/^F?([0-3])\d{2}[a-z]?$/i',$number,$m)?(int)$m[1]:4;
 }
 function glType(array $r): string {
     return str_replace('non ac','non-ac',strtolower(trim(preg_replace('/\s+/',' ',$r['room_type']))));

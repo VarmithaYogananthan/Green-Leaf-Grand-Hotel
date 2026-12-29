@@ -23,14 +23,15 @@
 </style>
 <section id="leafLot" data-busy="<?=h(json_encode(array_values($taken)))?>">
 <header><h3>Choose your parking space</h3><button type="button" class="angle">Top view</button></header>
-<div class="counts"></div>
+<div class="counts" aria-live="polite"></div>
+<small class="parking-updates" role="status">Parking availability updates automatically.</small>
 <label>Vehicle <select name="vehicle"><?php foreach(['car','auto','van','bike'] as $v): ?><option value="<?=$v?>" <?=$vehicle===$v?'selected':''?>><?=ucfirst($v)?></option><?php endforeach ?></select></label>
 <input type="hidden" name="bay" value="<?=h($bay)?>">
 <small>B01–20 · Bikes only &nbsp; / &nbsp; P01–30 · Cars, autos &amp; vans</small>
 <small>Green · Free &nbsp; Gold · Selected &nbsp; Striped · Taken &nbsp; Grey · Other zone</small>
 <div class="viewport"><div class="deck"></div></div>
 <output aria-live="polite"></output>
-<small>Illustrative layout · Availability uses assigned spaces for your dates. Older unassigned bookings and walk-ins may not appear. One space per booking. Scroll sideways on mobile.</small>
+<small>Illustrative layout · Availability uses assigned spaces for your dates. Spaces are released when checkout is completed or a hold expires. Older unassigned bookings and walk-ins may not appear. One space per booking. Scroll sideways on mobile.</small>
 <noscript>Next available space will be assigned at checkout.</noscript>
 </section>
-<script src="parking-map.js"></script>
+<script src="parking-map.js?v=2"></script>

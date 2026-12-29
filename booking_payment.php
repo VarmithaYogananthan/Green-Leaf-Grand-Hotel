@@ -67,6 +67,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
             'expected_total'=>isset($_POST['quoted_total']) && is_numeric($_POST['quoted_total']) ? (float)$_POST['quoted_total'] : -1
         ],$parking);
         $_SESSION['payment_resume']=$bookingId;
+        glTrackCustomerHold(booking($bookingId));
         unset($_SESSION['booking_flow']);
         flash('Reservation saved. Choose your payment method to confirm the booking.','success');
         redirect('payment.php?id='.$bookingId);
