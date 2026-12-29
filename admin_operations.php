@@ -112,16 +112,16 @@ $glAdminPage=$isLeave?'leave-requests':(['room_cleaning'=>'housekeeping','mainte
 <label>Decision note (required for rejection)<textarea name="note" maxlength="1000" placeholder="Explain the decision to the staff member"></textarea></label>
 <div class="actions"><button name="action" value="approved">Approve leave</button><button class="muted" name="action" value="rejected">Reject leave</button></div></form>
 <?php endif;?>
-<?php else: $open=in_array($r['status'],['pending','assigned','in_progress'],true);$complaint=$r['request_type']==='complaint';$department=glOpDepartment($r['request_type']);$eligible=glOpEligible($r['request_type'],$r['booking_status']);?>
+<?php else: $open=in_array($r['status'],['pending','assigned','in_progress'],true);$complaint=$r['request_type']==='complaint';$department=glOpDepartment($r['request_type']);$eligible=glOpEligible($r['request_type'],$r['booking_status']);$canRequest=glOpCanRequest($r['request_type'],$r['booking_status']);?>
 <div class="op-heading"><h3>#<?=(int)$r['id']?> · <?=h($types[$r['request_type']])?></h3><div><span class="op-status <?=h($r['priority'])?>"><?=h(glOpLabel($r['priority']))?></span> <span class="op-status <?=h($r['status'])?>"><?=h(glOpLabel($r['status']))?></span></div></div>
 <p><strong><?=h($r['guest_name'])?> · Room <?=h($r['room_number'])?></strong> · <a href="<?=$manager?'manager_dashboard.php?booking='.(int)$r['booking_id'].'#gl-bookings':'admin_booking_details.php?id='.(int)$r['booking_id']?>"><?=h($r['reference'])?></a> · <?=h(glOpLabel($r['booking_status']))?></p>
 <p class="op-meta">Submitted <?=h(hotelLocalTime($r['created_at']))?> · Updated <?=h(hotelLocalTime($r['updated_at']))?></p>
 <p class="op-description"><?=h($r['description'])?></p>
 <p><strong>Assigned to:</strong> <?=h($complaint?'Administration (private)':($r['full_name']?$r['full_name'].' · '.$r['staff_code']:'Not assigned'))?></p>
 <?php if($r['public_note']!==''):?><p><strong>Latest customer-visible update:</strong> <?=h($r['public_note'])?></p><?php endif;?>
-<?php if($open||($eligible&&in_array($r['status'],['resolved','rejected'],true))):?>
+<?php if($open||($canRequest&&in_array($r['status'],['resolved','rejected'],true))):?>
 <details <?=$open?'open':''?>><summary>Manage request</summary>
-<?php if(!$eligible&&$open&&!$complaint):?><p class="alert">Guest is no longer checked in; review and close the remaining task.</p><?php endif;?>
+<?php if(!$eligible&&$open&&!$complaint):?><p class="alert"><?= $r['booking_status']==='confirmed'?'Advance service request: keep pending until the guest checks in.':'Guest is no longer checked in; review and close the remaining task.' ?></p><?php endif;?>
 <form method="post"><?=csrfInput()?><input type="hidden" name="id" value="<?=(int)$r['id']?>">
 <div class="fields"><label>Priority<select name="priority"><?php foreach(['normal','high','urgent'] as $p):?><option value="<?=h($p)?>" <?=$p===$r['priority']?'selected':''?>><?=h(glOpLabel($p))?></option><?php endforeach;?></select></label>
 <?php if($open&&!$complaint&&$eligible): $available=array_filter($candidates,fn($s)=>!$department||in_array($department,explode(',',(string)$s['departments']),true));?>
