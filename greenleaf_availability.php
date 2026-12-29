@@ -21,3 +21,28 @@ function glOwnHold(PDO $pdo,int $uid,int $roomId,string $start,string $end): int
 function glDateSuffix(array $data): string {
     try {[$start,$end]=glStayDates($data,false);return glStayQuery($start,$end);}catch(DomainException $e){return '';}
 }
+
+/** Find the first contiguous available stay without exposing other guests. */
+function glNextStay(string $start,string $end,array $blocks): string {
+    $length=nights($start,$end);
+    $candidate=new DateTimeImmutable($start,new DateTimeZone('Asia/Colombo'));
+    usort($blocks,fn($a,$b)=>strcmp($a['check_in'],$b['check_in']));
+    foreach($blocks as $block){
+        $day=$candidate->format('Y-m-d');
+        if($block['check_out']<=$day)continue;
+        if($block['check_in'] >= $candidate->modify('+'.$length.' days')->format('Y-m-d'))break;
+        $candidate=new DateTimeImmutable($block['check_out'],new DateTimeZone('Asia/Colombo'));
+    }
+    return $candidate->format('Y-m-d');
+}
+function glAvailabilityBlocks(PDO $pdo,string $start,?int $roomId=null): array {
+    $sql="SELECT room_id,check_in,check_out FROM hms_bookings WHERE check_out>?
+      AND (status IN ('confirmed','checked_in','checkout_pending','completed') OR (status='held' AND hold_expires_at>UTC_TIMESTAMP()))";
+    $q=$pdo->prepare($sql.($roomId===null?'':' AND room_id=?').' ORDER BY room_id,check_in,check_out');
+    $q->execute($roomId===null?[$start]:[$start,$roomId]);$blocks=[];
+    foreach($q->fetchAll() as $row)$blocks[(int)$row['room_id']][]=$row;
+    return $blocks;
+}
+function glNextRoomStay(PDO $pdo,int $roomId,string $start,string $end): string {
+    return glNextStay($start,$end,glAvailabilityBlocks($pdo,$start,$roomId)[$roomId]??[]);
+}

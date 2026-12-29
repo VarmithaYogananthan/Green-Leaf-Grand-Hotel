@@ -13,6 +13,8 @@ if($canBook && (isset($_GET['check_in'])||isset($_GET['check_out']))){
     catch(DomainException $e){$dateError=$e->getMessage();}
 }
 $suffix=$valid?glStayQuery($start,$end):'';
+$availabilityStart=$valid?$start:$today;$availabilityEnd=$valid?$end:$tomorrow;
+$blocks=$canBook?glAvailabilityBlocks($pdo,$availabilityStart):[];
 $rooms=$pdo->query('SELECT * FROM hms_rooms WHERE is_active=1 ORDER BY room_number')->fetchAll();
 $groups=[];$locations=[0=>['Reception','Lobby']];
 foreach(glFacilityDirectory(activityCatalogue(false)) as $s) if(!empty($s['is_active'])||in_array($s['code'],['pool','swimming_pool','parking'],true)||stripos($s['name'],'swimming pool')!==false) $locations[glExtra($s)['floor']][]=$s['name'];
@@ -63,9 +65,11 @@ uiHeader('Rooms');
 <details open><summary>Choose room · <?=$valid?count(array_filter($list,fn($unit)=>!isset($reserved[(int)$unit['id']]))).' available':count($list).' rooms'?></summary>
 <?php foreach($list as $unit): $id=(int)$unit['id']; ?>
 <footer><strong>Room <?=h((string)$unit['room_number'])?></strong>
-<?php if(!$valid):?><?php if($canBook):?><span class="room-availability unknown">Dates not selected</span><?php endif;?><a class="btn" href="bookroom.php?id=<?=$id?>"><?=$canBook?'Book room':'View room'?></a><?php elseif(isset($reserved[$id])):?><span class="room-availability unavailable">Not available</span>
-<?php if(($currentUser['role']??'')==='customer'&&($own=glOwnHold($pdo,(int)$currentUser['id'],$id,$start,$end))):?><a class="btn" href="payment.php?id=<?=$own?>">Resume your hold</a><?php endif;?>
-<?php else:?><span class="room-availability">Available</span><a class="btn" href="bookroom.php?id=<?=$id?><?=h($suffix)?>">Book <?=h((string)$unit['room_number'])?></a><?php endif;?>
+<?php if(!$canBook):?><a class="btn" href="bookroom.php?id=<?=$id?>">View room</a>
+<?php else:$next=glNextStay($availabilityStart,$availabilityEnd,$blocks[$id]??[]);$free=$next===$availabilityStart;?>
+<span class="room-availability <?=$free?'':'unavailable'?>"><?=$valid?'':'Tonight: '?><?=$free?'Available':'Not available'?></span>
+<?php if(!$free):?><small>Next available<?=$valid?' for this stay':''?>: <?=h($next)?> · subject to change</small><?php if($valid&&($own=glOwnHold($pdo,(int)$currentUser['id'],$id,$start,$end))):?><a class="btn" href="payment.php?id=<?=$own?>">Resume your hold</a><?php else:?><a class="btn" href="bookroom.php?id=<?=$id?>">Choose other dates</a><?php endif;?>
+<?php else:?><a class="btn" href="bookroom.php?id=<?=$id?><?=h($suffix)?>">Book <?=h((string)$unit['room_number'])?></a><?php endif;endif;?>
 <a href="room_reviews.php?id=<?=$id?>">Reviews</a></footer>
 <?php endforeach;?></details></section></article>
 <?php endforeach;?></div></div>

@@ -1,28 +1,42 @@
 <?php
 declare(strict_types=1);
 require __DIR__.'/config.php';
-$b=viewBooking((int)($_GET['id']??0));
+$user=requireCustomer();
+expireDueHolds(100);
+$b=viewBooking((int)($_GET['id']??0));$id=(int)$b['id'];
 $held=canConfirmAtReception($b,time());
 $checkout=$b['status']==='checkout_pending';
-if (!$held && !$checkout) errorPage('Payment not available','This reservation cannot accept a payment in its current status.');
-$id=(int)$b['id'];
 $ledger=demoLedger($id);
 $due=checkoutDue((float)($checkout?$b['final_total']:$b['total_amount']),netPaidAmount($id)+$ledger['net']);
-if ($due<0.01) errorPage('No balance due','There is no remaining balance for this reservation.');
+$prepay=glCanDemoPrepay($b)&&$due>=0.01;
+// Refreshing a completed transaction opens its receipt rather than showing an error.
+if(!$held&&!$checkout&&!$prepay){
+    if(in_array($b['status'],['confirmed','checked_in','completed','cancelled'],true))redirect('booking_details.php?id='.$id);
+    unset($_SESSION['payment_resume']);
+    uiHeader('Room hold unavailable');
+    ?><section class="panel"><h1><?=$b['status']==='expired'||$b['status']==='held'?'Room hold expired':'Reservation cannot be paid'?></h1>
+    <p>Reference <?=h($b['reference'])?> · Room <?=h((string)$b['room_number'])?> · Status <?=h($b['status'])?>.</p>
+    <p>No new payment was collected. Check the room and dates again to create a new hold.</p>
+    <div class="actions"><a class="btn" href="bookroom.php?id=<?=(int)$b['room_id']?>">Choose dates again</a><a class="btn muted" href="booking_details.php?id=<?=$id?>">View reservation</a><a href="mybooking.php">My dashboard</a></div></section><?php
+    uiFooter();exit;
+}
+if($due<0.01)redirect('booking_details.php?id='.$id);
 $gatewayReady=cfg('payhere_merchant_id') && cfg('payhere_merchant_secret') && str_starts_with((string)cfg('base_url'),'https://');
-if (localDemoEnabled()) $gatewayReady=false;
-$demoEnabled=localDemoEnabled() && ($held || $ledger['rows']) && guest()['role']==='customer';
-if ($ledger['rows'] && !$demoEnabled) errorPage('Demo reservation','Only the customer can pay this demo balance on localhost.',403);
+if(localDemoEnabled())$gatewayReady=false;
+$demoEnabled=localDemoEnabled()&&($held||$prepay||($checkout&&$ledger['rows']))&&!glHasRealPaymentRecords($id);
+if($ledger['rows']&&!$demoEnabled)errorPage('Demo reservation','Only the customer can pay a demo balance in the local demo environment.',403);
 $methods=[
     'visa'=>['Visa','#17396f','card','DEMO •••• 4242'],
     'mastercard'=>['Mastercard','#e0b65f','card','DEMO •••• 5555'],
+    'credit'=>['Credit card','#693d8d','card','DEMO •••• 1234'],
+    'debit'=>['Debit card','#287c79','card','DEMO •••• 5678'],
     'amex'=>['Amex','#235e87','card','DEMO •••• 1005'],
     'discover'=>['Discover','#ab4a21','card','DEMO •••• 6011'],
     'jcb'=>['JCB','#176448','card','DEMO •••• 3528'],
     'unionpay'=>['UnionPay','#922b3d','card','DEMO •••• 6200'],
     'diners'=>['Diners Club','#415c70','card','DEMO •••• 3000'],
     'maestro'=>['Maestro','#65368b','card','DEMO •••• 6759'],
-    'online'=>['Online payment','#57242c','other','Demo wallet'],
+    'online'=>['Online payment','#25586b','other','Demo wallet'],
     'bank'=>['Bank transfer','#440101','other','Demo bank payment']
 ];
 $providers=[
@@ -36,7 +50,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
     $result=$_POST['result']??'';
     if (!is_string($key) || !isset($methods[$key]) || !in_array($result,['success','declined'],true)) errorPage('Invalid choice','Select a demo payment option.');
     $methodName=$methods[$key][0];
-    if ($methods[$key][2]==='card') $methodName.=' card';
+    if ($methods[$key][2]==='card'&&!str_ends_with(strtolower($methodName),' card')) $methodName.=' card';
     if (isset($providers[$key])) {
         $provider=$_POST[$key.'_provider']??$providers[$key][0];
         if (!in_array($provider,$providers[$key],true)) errorPage('Invalid method','Select one of the demo providers.');
@@ -53,10 +67,12 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
         flash($e instanceof DomainException?$e->getMessage():'Could not save the demo. Check database table permissions.','error');
         redirect('booking_details.php?id='.$id);
     }
-    if ($held) {
-        try { bookingNotice($id,'confirmed'); }
-        catch(Throwable $e){ error_log('Demo notice failure: '.$e->getMessage()); }
-    }
+    try {
+        if($held)bookingNotice($id,'confirmed');
+        elseif($prepay)bookingNotice($id,'confirmed',true);
+        elseif($checkout)bookingNotice($id,'checkout_payment');
+    }catch(Throwable $e){error_log('Demo notice failure: '.$e->getMessage());}
+    unset($_SESSION['payment_resume']);
     flash('Demo payment successful · '.$ref.'. No real money collected.','success');
     redirect('booking_details.php?id='.$id);
 }
@@ -73,7 +89,7 @@ if ($demoEnabled):
 .demo-pay fieldset{border:0;padding:0;margin:18px 0;min-width:0}
 .demo-pay legend{font-weight:bold;margin-bottom:9px}
 .methods{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:14px}
-.method{position:relative;color:white;padding:16px;min-height:130px;border-radius:15px;cursor:pointer;margin:0;display:flex;flex-direction:column;justify-content:space-between;background:radial-gradient(circle at 105% 0%,#ffffff32 0 32%,transparent 33%),linear-gradient(125deg,var(--tone),#181820);box-shadow:0 4px 10px #241c130e}
+.method{position:relative;color:white;padding:16px;min-height:130px;border-radius:15px;cursor:pointer;margin:0;display:flex;flex-direction:column;justify-content:space-between;background:radial-gradient(circle at 105% 0%,#ffffff32 0 32%,transparent 33%),linear-gradient(125deg,var(--tone),color-mix(in srgb,var(--tone),#000 42%));box-shadow:0 4px 10px #241c130e}
 .method:has(input[value="mastercard"]){color:#211900;background:radial-gradient(circle at 105% 0%,#ffffff52 0 32%,transparent 33%),linear-gradient(125deg,var(--tone),#f7d68b)}
 .method:has(input[value="mastercard"]) small{color:inherit}
 .method:has(input:checked){outline:3px solid var(--maroon);outline-offset:3px}
@@ -91,7 +107,7 @@ if ($demoEnabled):
 <span class="tag">PayHere demo · No real money</span>
 <div class="demo-head"><h1>Choose payment method</h1><strong><?=money($due)?></strong></div>
 <p>Room <?=h((string)$b['room_number'])?> · <?=h($b['reference'])?> · <?=h($b['check_in'])?> → <?=h($b['check_out'])?></p>
-<p class="small"><?= $held ? 'A successful simulation confirms this room in the local booking calendar.' : 'Pay the extra balance here. Reception completes checkout.' ?> No card details, PIN or bank login needed.</p>
+<p class="small"><?= $held ? 'A successful simulation confirms this room in the local booking calendar.' : ($prepay?'Pay the confirmed reservation balance using the demo.':'Pay the extra balance here. Reception completes checkout.') ?> No card details, PIN or bank login needed.</p>
 <form class="demo-pay" method="post" action="payment.php?id=<?=$id?>">
 <?=csrfInput()?>
 <input type="hidden" name="quote" value="<?=number_format($due,2,'.','')?>">

@@ -5,13 +5,14 @@ ob_start();
 require __DIR__.'/config.php';
 require_once __DIR__.'/stay-guide.php';
 require_once __DIR__.'/parking-bays.php';
+require_once __DIR__.'/greenleaf_booking_contact.php';
 ob_end_clean();
 header('Cache-Control: no-store');
 $user=requireCustomer();
 $flow=$_SESSION['booking_flow']??null;
 if (!$flow && isset($_SESSION['payment_resume'])) {
     $last=booking((int)$_SESSION['payment_resume']);
-    if ($last && (int)$last['user_id']===(int)$user['id'] && canConfirmAtReception($last,time())) redirect('payment.php?id='.(int)$last['id']);
+    if ($last && (int)$last['user_id']===(int)$user['id']) redirect('payment.php?id='.(int)$last['id']);
 }
 if (!$flow || (int)($flow['user_id']??0)!==(int)$user['id'] || !($room=activeRoom((int)$flow['room_id']))) redirect('rooms.php');
 try {
@@ -36,11 +37,12 @@ $error='';
 $parking=includesParking($services);
 $vehicle=is_string($_POST['vehicle']??null)?$_POST['vehicle']:'car';
 $bay=is_string($_POST['bay']??null)?substr($_POST['bay'],0,3):'';
-$nameInput=trim((string)(is_string($_POST['contact_name']??null)?$_POST['contact_name']:$user['name']));
-$accountEmail=trim((string)$user['email']);
-$validAccountEmail=filter_var($accountEmail,FILTER_VALIDATE_EMAIL)!==false;
-$emailInput=$validAccountEmail?$accountEmail:trim(is_string($_POST['contact_email']??null)?$_POST['contact_email']:'');
-$phoneInput=is_string($_POST['contact_phone']??null)?trim($_POST['contact_phone']):trim((string)($user['phone']??''));
+try {
+    if(!isset($flow['contact'])||!is_array($flow['contact']))throw new DomainException('Complete your guest and stay details first.');
+    $guestContact=glValidateContact($flow['contact']);
+}catch(DomainException $e){
+    flash($e->getMessage(),'error');redirect('booking.php?room_id='.(int)$room['id']);
+}
 $resume=$pdo->prepare("SELECT id,total_amount FROM hms_bookings WHERE user_id=? AND room_id=? AND check_in=? AND check_out=? AND status='held' AND hold_expires_at>UTC_TIMESTAMP() ORDER BY id DESC LIMIT 1");
 $resume->execute([$user['id'],$room['id'],$flow['check_in'],$flow['check_out']]);
 $prior=$resume->fetch();
@@ -56,24 +58,17 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
     verifyCsrf();
     try {
         if ($error!=='') throw new DomainException($error);
-        if (strlen($nameInput)<2 || strlen($nameInput)>160 || preg_match('/[[:cntrl:]]/',$nameInput)) throw new DomainException('Enter your full name for this booking.');
-        if (!filter_var($emailInput,FILTER_VALIDATE_EMAIL)) throw new DomainException('Enter a valid email to receive the reservation.');
-        $normalized=preg_replace('/[\s().-]+/','',$phoneInput);
-        if (preg_match('/^7[0-9]{8}$/D',$normalized)) $normalized='0'.$normalized;
-        if (str_starts_with($normalized,'00')) $normalized='+'.substr($normalized,2);
-        $contact=customerPhone($normalized);
-        if (!$contact) throw new DomainException('Enter a valid mobile number, for example 0771234567.');
         $bookingId=createWebsiteHold([
             'vehicle'=>$vehicle,'bay'=>$bay,
             'user_id'=>(int)$user['id'],'room_id'=>(int)$room['id'],
-            'guest_name'=>$nameInput,'guest_email'=>$emailInput,'guest_phone'=>$contact,
+            'guest_name'=>$guestContact['name'],'guest_email'=>$guestContact['email'],'guest_phone'=>$guestContact['phone'],
             'check_in'=>$flow['check_in'],'check_out'=>$flow['check_out'],'guests'=>(int)$flow['guests'],
             'source'=>'website','services'=>array_column($services,'id'),
             'expected_total'=>isset($_POST['quoted_total']) && is_numeric($_POST['quoted_total']) ? (float)$_POST['quoted_total'] : -1
         ],$parking);
         $_SESSION['payment_resume']=$bookingId;
         unset($_SESSION['booking_flow']);
-        flash('Room held for 30 minutes. Pay to confirm your booking.','success');
+        flash('Reservation saved. Choose your payment method to confirm the booking.','success');
         redirect('payment.php?id='.$bookingId);
     } catch (Throwable $e) {
         if ($parking && isset($taken)) $taken=parkingTaken($flow['check_in'],$flow['check_out']);
@@ -170,6 +165,12 @@ uiHeader('Booking Summary');
 
         </div>
 
+        <div class="summary-section">
+            <h3>Booking details</h3>
+            <p><?=h($guestContact['name'])?> · <?=(int)$flow['guests']?> guest(s)</p>
+            <p><?=h($guestContact['email'])?><br><?=h($guestContact['phone'])?></p>
+            <a href="booking.php?room_id=<?=(int)$room['id']?>">Edit stay and guest details</a>
+        </div>
         <div class="total-box">
 
             <span>Total Amount</span>
@@ -188,13 +189,6 @@ uiHeader('Booking Summary');
         <form method="post" id="reserveRoom" action="booking_payment.php#continue">
             <?php if ($parking && isset($taken)) require __DIR__.'/parking-map.php'; ?>
             <div id="continue" style="scroll-margin-top:100px">
-            <fieldset style="padding:16px;border:1px solid #ded6cb;border-radius:12px;display:grid;gap:10px">
-            <legend>Booking contact</legend>
-            <label>Full name<input name="contact_name" required maxlength="160" autocomplete="name" value="<?=h($nameInput)?>"></label>
-            <label>Receipt email<input type="email" name="contact_email" required autocomplete="email" <?=$validAccountEmail?'readonly':''?> value="<?=h($emailInput)?>"></label>
-            <label>Phone with country code or Sri Lankan mobile<input type="tel" required name="contact_phone" autocomplete="tel" placeholder="0771234567" maxlength="40" value="<?=h($phoneInput)?>"></label>
-            <small>Changes apply to this reservation only. Use 0771234567 or +94771234567.</small>
-            </fieldset>
             <?php if ($error): ?><p role="alert" class="flow-error" style="padding:12px;color:#8d2323;background:#fff2ed"><?=h($error)?> <a href="booking_activities.php">Edit activities</a></p><?php endif; ?>
 
             <?= csrfInput() ?>

@@ -18,6 +18,7 @@ function glStaffLanding(PDO $pdo,int $staffId): string {
 function requireHotelOperator(): array {
     global $pdo;
     if(defined('GL_ADMIN_SESSION')&&GL_ADMIN_SESSION)return requireAdmin();
+    if(!glStaffPortalEnabled()){unset($_SESSION['gl_staff_auth']);http_response_code(403);exit('Staff and manager dashboards are currently disabled.');}
     $u=guest();
     $manager=glManagerCurrent($pdo);
     if($manager){glStaffHeaders();$GLOBALS['glManagerActor']=$manager;return $manager;}

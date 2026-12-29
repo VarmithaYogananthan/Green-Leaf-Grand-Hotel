@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/property-profile.php';
 function cfg(string $key, mixed $default=''): mixed { global $cfg; return $cfg[$key] ?? $default; }
+function glStaffPortalEnabled(): bool { return cfg('staff_portal_enabled',false)===true; }
 function baseUrl(string $path=''): string { return rtrim((string)cfg('base_url'), '/').'/'.ltrim($path,'/'); }
 function redirect(string $path): never { header('Location: '.$path, true, 303); exit; }
 function csrf(): string { if (empty($_SESSION['csrf'])) $_SESSION['csrf']=bin2hex(random_bytes(32)); return $_SESSION['csrf']; }
@@ -70,7 +71,7 @@ function postLoginDestination(array $user): string {
         $room = activeRoom((int)$m[1]);
         if ($room) return 'bookroom.php?id='.(int)$room['id']; // Choose stay dates only after customer authentication.
     }
-    return 'rooms.php';
+    return 'mybooking.php';
 }
 function requireGuest(): array { $u=guest(); if (!$u) redirect(defined('GL_ADMIN_SESSION')&&GL_ADMIN_SESSION?'admin_login.php':'login.php'); return $u; }
 function requireCustomer(): array { $u=requireGuest(); if ($u['role']!=='customer') errorPage('Customer account required','Please sign in with a customer account.',403); return $u; }
@@ -97,7 +98,7 @@ function uiHeader(string $title, bool $adminAuth=false): void {
     } else {
         echo '<nav aria-label="Main navigation">'.$nav('index.php','Home').$nav('rooms.php','Rooms').$nav('activities.php','Extra activities').$nav('contact.php','Contact');
         if (!$user) echo '<a class="gl-nav-signin" href="login.php"'.($page==='login.php'?' aria-current="page"':'').'>Sign in</a>';
-        else echo $nav('mybooking.php','My bookings').$nav('guest_requests.php','Guest services').'<form method="post" action="logout.php">'.csrfInput().'<button class="link" type="submit">Logout</button></form>';
+        else echo $nav('mybooking.php','My dashboard').$nav('guest_requests.php','Complaints & services').'<form method="post" action="logout.php">'.csrfInput().'<button class="link" type="submit">Logout</button></form>';
         echo '</nav>';
     }
     echo '</header><main id="main-content" class="wrap">';
@@ -195,6 +196,12 @@ function demoLedger(int $id): array {
     $ledger['net']=round($ledger['paid']-$ledger['refunded'],2);
     return $ledger;
 }
+function glHasRealPaymentRecords(int $id): bool {
+    global $pdo;$q=$pdo->prepare('SELECT 1 FROM hms_payments WHERE booking_id=? LIMIT 1');$q->execute([$id]);return (bool)$q->fetchColumn();
+}
+function glCanDemoPrepay(array $b): bool {
+    return localDemoEnabled()&&($b['status']??'')==='confirmed'&&empty($b['checked_in_at'])&&!glHasRealPaymentRecords((int)$b['id']);
+}
 function recordDemoPayment(int $id,int $owner,string $method,string $quote): string {
     global $pdo;
     if (!localDemoEnabled()) throw new DomainException('Local demo only.');
@@ -206,13 +213,14 @@ function recordDemoPayment(int $id,int $owner,string $method,string $quote): str
         $b=$q->fetch();
         $ledger=demoLedger($id);
         $checkout=$b && $b['status']==='checkout_pending' && $ledger['rows'];
-        if (!$b || (!$checkout && !canConfirmAtReception($b,time()))) throw new DomainException('This reservation cannot accept a demo payment.');
+        $prepay=$b && glCanDemoPrepay($b);
+        if (!$b || (!$checkout && !$prepay && !canConfirmAtReception($b,time()))) throw new DomainException('This reservation cannot accept a demo payment.');
         $q=$pdo->prepare('SELECT 1 FROM hms_payments WHERE booking_id=? LIMIT 1');
         $q->execute([$id]);
         if ($q->fetchColumn()) throw new DomainException('Existing payment records cannot be combined with a demo.');
         $due=checkoutDue((float)($checkout?$b['final_total']:$b['total_amount']),$ledger['net']);
         if ($due<0.01 || $quote!==number_format($due,2,'.','')) throw new DomainException('The balance changed. Review the reservation.');
-        if (!$checkout) confirmReceptionLocked($b);
+        if (!$checkout&&!$prepay) confirmReceptionLocked($b);
         $reference='DEMO-'.strtoupper(bin2hex(random_bytes(8)));
         $pdo->prepare('INSERT INTO hms_demo_payments(booking_id,phase,method,amount,reference,created_at) VALUES(?,?,?,?,?,UTC_TIMESTAMP())')
             ->execute([$id,$checkout?'checkout':'booking',$method,$quote,$reference]);
@@ -302,6 +310,10 @@ function createBooking(array $data): int {
         $q=$pdo->prepare('INSERT INTO hms_bookings(reference,user_id,room_id,guest_name,guest_email,guest_phone,source,external_reference,check_in,check_out,guests,status,hold_expires_at,room_amount,extras_amount,total_amount,confirmed_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
         $q->execute([$ref,$data['user_id']??null,$roomId,$name,$email,$phone,$source,$external?:null,$cin,$cout,$guestCount,$held?'held':'confirmed',$held?gmdate('Y-m-d H:i:s',time()+1800):null,number_format($roomAmount,2,'.',''),number_format($extras,2,'.',''),number_format($total,2,'.',''),$held?null:gmdate('Y-m-d H:i:s')]);
         $id=(int)$pdo->lastInsertId();
+        // Detect an incompatible local status/expiry column before saying the room was held.
+        $saved=$pdo->prepare('SELECT status,hold_expires_at FROM hms_bookings WHERE id=?');
+        $saved->execute([$id]);$stored=$saved->fetch();
+        if(!$stored||$stored['status']!==($held?'held':'confirmed')||($held&&!canConfirmAtReception($stored,time())))throw new DomainException('Could not save a valid room hold. Ask reception to check the booking database schema.');
         $ins=$pdo->prepare('INSERT INTO hms_booking_services(booking_id,service_id,quantity,unit_price,billing_unit,line_total,added_by) VALUES(?,?,?,?,?,?,?)');
         foreach ($sv as $s) $ins->execute([$id,$s['id'],1,$s['price'],$s['billing_unit'],number_format((float)$s['price']*($s['billing_unit']==='per_night'?$ns:1),2,'.',''),'guest']);
         $pdo->commit();return $id;
@@ -411,8 +423,12 @@ function bookingMessage(array $b,string $event): string {
     $demo=demoLedger($id);
     $prefix=$demo['rows'] ? "DEMO PAYMENT ONLY. No real money moved.\n" : '';
     $prefix.='Payment method: '.bookingPaymentLabel($b,$demo)."\n";
-    return $prefix.reservationMessage($b,bookingExtras($id),$event,netPaidAmount($id)+$demo['net'],refundAmount($id)+$demo['refunded'],pendingRefundAmount($id),
+    $text=$prefix.reservationMessage($b,bookingExtras($id),$event,netPaidAmount($id)+$demo['net'],refundAmount($id)+$demo['refunded'],pendingRefundAmount($id),
         (string)cfg('check_in_time','14:00'),(string)cfg('check_out_time','11:00'));
+    require_once __DIR__.'/parking-bays.php';
+    if($route=bookingParkingRoute($b))$text.="\nParking: ".$route;
+    foreach($demo['rows'] as $row)$text.="\nDemo receipt: ".$row['reference'].' · '.$row['method'].' · '.money($row['amount']).' · '.($row['refunded_at']?'Refunded':'Paid');
+    return $text;
 }
 /** Caller must lock booking row in a transaction. Refund requests never claim cash was returned. */
 function cancelLockedBooking(array $b,string $reason): void {
@@ -438,7 +454,10 @@ function bookingNotice(int $id,string $event='confirmed',bool $resend=false,arra
     $q=$pdo->prepare('SELECT GET_LOCK(?,0)');$q->execute([$lock]);
     if ((int)$q->fetchColumn()!==1) return;
     try {
-        $b=booking($id); if (!$b || $b['status']!==$event) return;
+        $b=booking($id);
+        if(!$b)return;
+        $checkoutReceipt=$event==='checkout_payment'&&$b['status']==='checkout_pending'&&checkoutDue((float)$b['final_total'],netPaidAmount($id)+demoLedger($id)['net'])<0.01;
+        if($b['status']!==$event&&!$checkoutReceipt)return;
         $msg=bookingMessage($b,$event);
         $q=$pdo->prepare("SELECT channel FROM hms_notifications WHERE booking_id=? AND event_name=? AND status='sent'");
         $q->execute([$id,$event]);$accepted=$q->fetchAll(PDO::FETCH_COLUMN);

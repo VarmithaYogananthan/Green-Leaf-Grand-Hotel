@@ -251,12 +251,13 @@ function reservationMessage(array $b, array $extras, string $event, float $paid,
     $lines=[
         'Green Leaf Grand - Booking '.strtoupper($event),
         'Reference: '.$b['reference'],
+        'Guest: '.($b['guest_name']??'Guest'),
         'Room: '.$b['room_number'].' - '.$b['room_name'],
         'Booked: '.hotelLocalTime($b['created_at'] ?? null),
         'Confirmed: '.hotelLocalTime($b['confirmed_at'] ?? null),
         'Check-in: '.$b['check_in'].' '.$arrival.' SLST',
         'Check-out: '.$b['check_out'].' '.$departure.' SLST',
-        'Guests: '.$b['guests'],
+        'Guests: '.$b['guests'].' · Nights: '.nights($b['check_in'],$b['check_out']),
         'Room charge: '.money($b['room_amount']),
         'Activities:'
     ];
@@ -273,5 +274,6 @@ function reservationMessage(array $b, array $extras, string $event, float $paid,
     $lines[]='Balance due: '.money($cancelled?0:checkoutDue($total,$paid));
     if ($cancelled) $lines[]='Cancelled - no further charges. Refunds require actual provider/reception confirmation.';
     elseif ($paid < $total) $lines[]='Pay remaining balance at reception or on the secure checkout page.';
+    if(in_array($event,['confirmed','checkout_payment','completed'],true))$lines[]='Thank you for choosing Green Leaf Grand!';
     return implode("\n",$lines);
 }

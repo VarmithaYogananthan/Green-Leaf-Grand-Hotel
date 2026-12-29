@@ -121,12 +121,13 @@ $glAdminPage=$isLeave?'leave-requests':(['room_cleaning'=>'housekeeping','mainte
 <?php if($open&&!$complaint&&$eligible): $available=array_filter($candidates,fn($s)=>!$department||in_array($department,explode(',',(string)$s['departments']),true));?>
 <label>Assign staff<?=$department?' ('.h($department).')':''?><select name="staff_id"><option value="0">Choose staff member</option><?php foreach($available as $s):?><option value="<?=(int)$s['id']?>" <?=(int)$r['assigned_staff_id']===(int)$s['id']?'selected':''?>><?=h($s['full_name'].' · '.$s['staff_code'].' · '.$s['job_title'])?></option><?php endforeach;?></select></label>
 <?php endif;?></div>
-<?php if($open&&!$complaint&&$eligible&&!$available):?><p class="small">No eligible staff with enabled portal access. <?php if($manager):?>Contact an administrator to enable staff access<?php else:?><a href="greenleaf_staff_details.php">Manage staff details and logins</a><?php endif;?>.</p><?php endif;?>
+<?php if($open&&!$complaint&&$eligible&&!$available):?><p class="small">No eligible active staff for this department.  <?php if($manager):?>Contact an administrator to enable staff access<?php else:?><a href="greenleaf_staff_details.php">Manage staff details</a><?php endif;?>.</p><?php endif;?>
 <label>Customer-visible update (required to resolve, reject or reopen)<textarea name="note" maxlength="1000"></textarea></label>
 <div class="actions">
 <?php if($open):?>
 <?php if(!$complaint&&$eligible):?><button name="action" value="assign" <?=!$available?'disabled':''?>><?=$r['assigned_staff_id']?'Reassign':'Assign task'?></button><?php endif;?>
 <?php if($complaint&&$r['status']==='pending'):?><button name="action" value="acknowledge">Start investigating</button><?php endif;?>
+<?php if(!glStaffPortalEnabled()&&!$complaint&&$eligible&&$r['status']==='assigned'):?><button name="action" value="start_work">Mark work in progress</button><?php endif;?>
 <button class="muted" name="action" value="prioritize">Save priority / update</button><button name="action" value="resolve">Resolve</button><button class="muted" name="action" value="reject">Reject request</button>
 <?php else:?><button name="action" value="reopen">Reopen request</button><?php endif;?>
 </div></form></details>

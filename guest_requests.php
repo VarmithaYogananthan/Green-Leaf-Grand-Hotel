@@ -4,7 +4,7 @@ require __DIR__.'/config.php';
 require_once __DIR__.'/greenleaf_operations.php';
 $customer=requireCustomer();$uid=(int)$customer['id'];
 header('Cache-Control: no-store, private');
-$bookingId=max(0,(int)($_GET['booking_id']??0));$error='';$bookings=[];$requests=[];$events=[];$ready=true;
+$bookingId=max(0,(int)($_GET['booking_id']??0));$selectedType=($_GET['type']??'')==='complaint'?'complaint':'';$error='';$bookings=[];$requests=[];$events=[];$ready=true;
 if($_SERVER['REQUEST_METHOD']==='POST'){
     verifyCsrf();
     try{
@@ -38,7 +38,7 @@ uiHeader('Guest services');
 <form method="post"><?=csrfInput()?><input type="hidden" name="action" value="submit">
 <div class="fields">
 <label>Reservation<select name="booking_id" id="op-booking" required><?php foreach($bookings as $b):?><option value="<?=(int)$b['id']?>" data-in-house="<?=glOpEligible('room_cleaning',$b['status'])?'1':'0'?>" <?=(int)$b['id']===$bookingId?'selected':''?>><?=h($b['reference'].' · Room '.$b['room_number'].' · '.glOpLabel($b['status']))?></option><?php endforeach;?></select></label>
-<label>Request type<select name="request_type" id="op-type" required><?php foreach(glOpTypes() as $k=>$v):?><option value="<?=h($k)?>"><?=h($v)?></option><?php endforeach;?></select></label>
+<label>Request type<select name="request_type" id="op-type" required><?php foreach(glOpTypes() as $k=>$v):?><option value="<?=h($k)?>" <?=$selectedType===$k?'selected':''?>><?=h($v)?></option><?php endforeach;?></select></label>
 </div>
 <label>Details<textarea name="description" required maxlength="1000" placeholder="Describe what you need and any preferred timing. Please do not include payment or sensitive information."></textarea></label>
 <p class="small">Cleaning, maintenance and assistance are available while checked in. Complaints can be submitted for confirmed or past reservations. Requesting service does not automatically add a charge; paid services must be arranged separately. For urgent safety issues, contact reception directly.</p>

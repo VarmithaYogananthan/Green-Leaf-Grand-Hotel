@@ -58,7 +58,7 @@ try {
     <?php if ($glStaffError): ?>
         <p class="alert error">Staff directory is unavailable. Run the Admin Pro database setup and check the staff table permissions.</p>
     <?php else: ?>
-        <?php if(glDemoPayrollEnabled()):?>
+        <?php if(glStaffPortalEnabled()&&glDemoPayrollEnabled()):?>
         <form method="post" action="staff_access.php" class="actions"><?=csrfInput()?><input type="hidden" name="action" value="setup_demo_manager"><button>Set up demo Manager login</button><span class="small">Creates the sample manager if missing; never resets an existing password.</span></form>
         <?php endif;?>
         <?php if(glDemoPayrollEnabled() && $glSampleStaffCount<10):?>
@@ -76,7 +76,7 @@ try {
                         <td><?=h((string)($glS['departments']??'Not assigned'))?></td>
                         <td><?=h((string)($glS['phone']??''))?><br><?=h((string)($glS['email']??''))?></td>
                         <td><?=h(substr((string)($glS['start_time']??'—'),0,5).' → '.substr((string)($glS['end_time']??'—'),0,5))?></td><td><?=money($glS['monthly_salary']??0)?></td><td><span class="gl-status"><?=h(ucwords(str_replace('_',' ',(string)$glS['employment_status'])))?></span></td>
-                        <td><a href="greenleaf_staff_details.php?edit=<?=(int)$glS['id']?>#staff-form">Edit</a> · <a href="staff_access.php?staff_id=<?=(int)$glS['id']?>">Manage login</a></td></tr>
+                        <td><a href="greenleaf_staff_details.php?edit=<?=(int)$glS['id']?>#staff-form">Edit</a><?php if(glStaffPortalEnabled()):?> · <a href="staff_access.php?staff_id=<?=(int)$glS['id']?>">Manage login</a><?php endif;?></td></tr>
                 <?php endforeach; ?></tbody>
             </table></div>
             <?php if ($glStaffCount>count($glStaff)): ?><p class="small">Showing 12 most recent staff. <a href="greenleaf_staff_details.php">View all staff</a>.</p><?php endif; ?>

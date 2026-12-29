@@ -12,6 +12,11 @@ function glStaffTransport(): bool {
         && in_array($_SERVER['REMOTE_ADDR']??'',['127.0.0.1','::1','::ffff:127.0.0.1'],true);
 }
 function glStaffHeaders(): void {
+    if(!glStaffPortalEnabled()){
+        unset($_SESSION['gl_staff_auth']);
+        if(defined('GL_ADMIN_SESSION')&&GL_ADMIN_SESSION)redirect('greenleaf_staff_details.php');
+        redirect('login.php');
+    }
     header('Cache-Control: no-store, private');
     header('X-Robots-Tag: noindex, nofollow');
     if(!glStaffTransport()){
@@ -20,6 +25,7 @@ function glStaffHeaders(): void {
     }
 }
 function glStaffCurrent(PDO $pdo): ?array {
+    if(!glStaffPortalEnabled()){unset($_SESSION['gl_staff_auth']);return null;}
     $a=$_SESSION['gl_staff_auth']??null;
     if(!is_array($a))return null;
     $now=time();
@@ -55,6 +61,7 @@ function glStaffStartSession(int $id,string $key): void {
     $_SESSION=['gl_portal_scope'=>'public','gl_staff_auth'=>['id'=>$id,'key'=>$key,'expires'=>time()+28800,'last'=>time()]];
 }
 function glStaffAuthenticate(PDO $pdo,string $code,string $password): ?array {
+    if(!glStaffPortalEnabled())return null;
     // Lock the staff row before the account row, consistently with admin resets and punch actions.
     $pdo->beginTransaction();
     try {
