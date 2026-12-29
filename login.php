@@ -50,6 +50,7 @@ if ($existingUser = guest()) {
 // 2. INITIAL VARIABLES
 
 $error = isset($_GET['expired']) ? 'This sign-in form expired. Please enter your details again.' : '';
+if ($adminPortal && ($_GET['session']??'')==='expired') $error='Your administrator session was locked. Sign in again to continue.';
 $email = '';
 $waitSeconds=0;
 
@@ -920,7 +921,7 @@ uiHeader($adminPortal ? 'Administrator Login' : 'Guest Login', $adminPortal);
 
 
                 <input type="password" name="password" id="password" placeholder="Enter your password"
-                    autocomplete="current-password" required>
+                    autocomplete="current-password" required<?= $adminPortal ? '' : ' aria-describedby="glPasswordReady"' ?>>
 
 
                 <button type="button" id="togglePassword" class="toggle-password" aria-controls="password"
@@ -934,6 +935,7 @@ uiHeader($adminPortal ? 'Administrator Login' : 'Guest Login', $adminPortal);
             </div>
 
 
+            <?php if (!$adminPortal): ?><p id="glPasswordReady" class="gl-password-ready" aria-live="polite">Enter your password.</p><?php endif; ?>
             <!-- FORGOT PASSWORD AND SIGNUP -->
 
             <div class="login-links">
@@ -969,6 +971,17 @@ uiHeader($adminPortal ? 'Administrator Login' : 'Guest Login', $adminPortal);
         <script>
         (() => {
           const button=document.getElementById('glSendCode');
+          const password=document.getElementById('password');
+          const hint=document.getElementById('glPasswordReady');
+          function passwordReady(){
+            if(!hint)return;
+            const ready=password.value.length>0;
+            hint.classList.toggle('ready',ready);
+            hint.textContent=ready?'✓ Password entered — verified securely after submission.':'Enter your password.';
+          }
+          for(const event of ['input','change','focus','blur'])password.addEventListener(event,passwordReady);
+          window.addEventListener('pageshow',passwordReady);
+          passwordReady();
           const until=Date.now()+1000*Number(button.dataset.wait);
           let submitting=false;
           function refresh(){

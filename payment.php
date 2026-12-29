@@ -2,8 +2,10 @@
 declare(strict_types=1);
 require __DIR__.'/config.php';
 $user=requireCustomer();
-expireDueHolds(100);
 $b=viewBooking((int)($_GET['id']??0));$id=(int)$b['id'];
+// Expire this reservation first, even if many other overdue holds exist.
+expireDueHolds(1,$id);
+$b=viewBooking($id);
 $held=canConfirmAtReception($b,time());
 $checkout=$b['status']==='checkout_pending';
 $ledger=demoLedger($id);
@@ -12,7 +14,7 @@ $prepay=glCanDemoPrepay($b)&&$due>=0.01;
 // Refreshing a completed transaction opens its receipt rather than showing an error.
 if(!$held&&!$checkout&&!$prepay){
     if(in_array($b['status'],['confirmed','checked_in','completed','cancelled'],true))redirect('booking_details.php?id='.$id);
-    unset($_SESSION['payment_resume']);
+    unset($_SESSION['payment_resume'],$_SESSION['flash']);
     uiHeader('Room hold unavailable');
     ?><section class="panel"><h1><?=$b['status']==='expired'||$b['status']==='held'?'Room hold expired':'Reservation cannot be paid'?></h1>
     <p>Reference <?=h($b['reference'])?> · Room <?=h((string)$b['room_number'])?> · Status <?=h($b['status'])?>.</p>
@@ -77,7 +79,11 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
     redirect('booking_details.php?id='.$id);
 }
 uiHeader('Payment options');
+if($held):
 ?>
+<div class="gl-hold-notice" role="status"><div><strong>Room reserved temporarily</strong><div class="small">Payment hold ends <?=h(hotelLocalTime($b['hold_expires_at']))?>. Confirm before then.</div></div><strong data-hold-seconds="<?=max(0,strtotime($b['hold_expires_at'].' UTC')-time())?>">Payment hold</strong><a href="payment.php?id=<?=$id?>" data-hold-refresh hidden>Refresh reservation</a></div>
+<script src="assets/hold-clock.js?v=1" defer></script>
+<?php endif; ?>
 <?php
 if ($demoEnabled):
 ?>
@@ -108,7 +114,7 @@ if ($demoEnabled):
 <div class="demo-head"><h1>Choose payment method</h1><strong><?=money($due)?></strong></div>
 <p>Room <?=h((string)$b['room_number'])?> · <?=h($b['reference'])?> · <?=h($b['check_in'])?> → <?=h($b['check_out'])?></p>
 <p class="small"><?= $held ? 'A successful simulation confirms this room in the local booking calendar.' : ($prepay?'Pay the confirmed reservation balance using the demo.':'Pay the extra balance here. Reception completes checkout.') ?> No card details, PIN or bank login needed.</p>
-<form class="demo-pay" method="post" action="payment.php?id=<?=$id?>">
+<form class="demo-pay" <?=$held?'data-hold-payment':''?> method="post" action="payment.php?id=<?=$id?>">
 <?=csrfInput()?>
 <input type="hidden" name="quote" value="<?=number_format($due,2,'.','')?>">
 <?php foreach (['card'=>'Credit or debit card','other'=>'Online and bank payments'] as $group=>$title): ?>
@@ -154,7 +160,7 @@ if ($demoEnabled):
 <?php if ($held && cfg('allow_pay_at_reception',true)): ?>
 <section class="panel"><h2>Normal payment at reception</h2>
 <p>Reserve now and pay at the hotel. The balance stays unpaid.</p>
-<form method="post" action="customer_booking_action.php"><?=csrfInput()?>
+<form <?=$held?'data-hold-payment':''?> method="post" action="customer_booking_action.php"><?=csrfInput()?>
 <input type="hidden" name="action" value="pay_at_reception"><input type="hidden" name="booking_id" value="<?=$id?>">
 <button>Confirm booking · Pay at hotel</button></form></section>
 <?php endif; ?>
@@ -171,9 +177,9 @@ if ($demoEnabled):
             <h2>Online / card payment</h2>
             <p>Pay using Visa, Mastercard or other online methods offered by the secure PayHere gateway. Available methods depend on merchant configuration.</p>
             <?php if (!$gatewayReady):?>
-                <div class="alert error">Online/card payment unavailable: configure PayHere merchant credentials and a public HTTPS callback URL.</div>
+                <div class="alert error">Online/card payment unavailable. On localhost, enable the local sandbox demo in the external hotel configuration. For live payments, configure PayHere merchant credentials and a public HTTPS callback URL.</div>
             <?php else:?>
-                <form method="post" action="payhere_start.php">
+                <form <?=$held?'data-hold-payment':''?> method="post" action="payhere_start.php">
                     <?=csrfInput()?><input type="hidden" name="booking_id" value="<?=(int)$b['id']?>">
                     <fieldset><legend>Preferred gateway option</legend><label><input type="radio" name="payment_choice" value="online" checked> Online payment</label><label><input type="radio" name="payment_choice" value="card"> Debit / credit card</label></fieldset>
                     <label>Billing address<input name="address" maxlength="160" required autocomplete="street-address"></label>

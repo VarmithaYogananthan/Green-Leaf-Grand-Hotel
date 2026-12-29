@@ -693,9 +693,13 @@ uiHeader('Create account');
     );
 
 
-    // INITIAL VALIDATION
-
-    validatePassword();
+    // Re-evaluate browser/password manager autofill and restored input as well as typing.
+    const refreshRules=()=>{validatePassword();validateConfirmation();};
+    password.addEventListener('change',refreshRules);
+    confirm.addEventListener('change',refreshRules);
+    window.addEventListener('pageshow',refreshRules);
+    password.addEventListener('focus',refreshRules);
+    refreshRules();
 
 })();
 

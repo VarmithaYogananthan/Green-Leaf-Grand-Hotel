@@ -31,6 +31,7 @@ $deskPercent=$deskAvailability['active']?round(100*$deskAvailability['booked']/$
         <a class="desk-kpi" href="#gl-frontdesk"><span>Departures to process</span><strong><?=count($deskGroups['departures'])?></strong><span>Today and overdue</span></a>
         <a class="desk-kpi" href="#gl-frontdesk"><span>In-house reservations</span><strong><?=count($deskGroups['in_house'])?></strong><span>Checked in / checking out</span></a>
     </div>
+    <?php if(!$deskManager):?><div class="desk-card gl-growth-shortcut"><div><h2>Hotel growth</h2><p>Monthly bookings, reserved room nights and payment trends.</p></div><a class="btn" href="#gl-growth">View growth charts</a></div><?php endif;?>
     <div class="desk-overview-grid">
         <div class="desk-card"><div class="desk-card-head"><h2>Tonight's room inventory</h2><a href="#gl-calendar">Calendar →</a></div>
             <div class="desk-rate"><strong><?=$deskPercent?>%</strong><span>Reserved or held</span></div>
@@ -67,13 +68,14 @@ $deskPercent=$deskAvailability['active']?round(100*$deskAvailability['booked']/$
             <?php foreach($deskRooms as $r):?><tr><th scope="row"><strong><?=h($r['room_number'])?></strong><small><?=h($r['room_type'])?><?=!$r['is_active']?' · Inactive':''?></small></th>
             <?php foreach($deskDays as $day):$cells=$deskGrid[(int)$r['id']][$day]??[];?><td class="<?=$day===$deskDay?'desk-current-day':''?>">
                 <?php if(!$cells):?><?php if($r['is_active']&&$day>=$deskDay):?><a class="desk-slot available" href="<?=h($deskHome.'?'.http_build_query(['room'=>(int)$r['id'],'arrival'=>$day]).'#gl-reception')?>" title="Create reservation for <?=h($r['room_number'].' on '.$day)?>">Available +</a><?php else:?><span class="desk-slot <?=$r['is_active']?'available':'inactive'?>"><?=$r['is_active']?'Available':'Inactive'?></span><?php endif;?>
-                <?php else:foreach($cells as $b):?><a class="desk-slot <?=h($b['status'])?>" href="<?=h($deskBookingLink($b))?>" title="<?=h($b['guest_name'].' · '.$b['reference'].' · '.$b['check_in'].' to '.$b['check_out'])?>"><strong><?=h($b['guest_name'])?></strong><small><?=h(glDeskStatus($b['status']))?></small></a><?php endforeach;endif;?>
+                <?php else:foreach($cells as $b):?><a class="desk-slot <?=h($b['status'])?>" href="<?=h($deskBookingLink($b))?>" title="<?=h($b['guest_name'].' · '.$b['reference'].' · '.$b['check_in'].' to '.$b['check_out'])?>"><strong><?=h($b['guest_name'])?></strong><small><?=h(glDeskStatus($b['status']))?></small><?php if($b['status']==='held'):?><small class="gl-hold-clock" data-hold-seconds="<?=max(0,strtotime($b['hold_expires_at'].' UTC')-time())?>" title="<?=h(hotelLocalTime($b['hold_expires_at']))?>">Until <?=h(hotelLocalTime($b['hold_expires_at']))?></small><?php endif;?></a><?php endforeach;endif;?>
             </td><?php endforeach;?></tr><?php endforeach;?>
             <?php if(!$deskRooms):?><tr><td colspan="8">No matching rooms.</td></tr><?php endif;?>
             </tbody></table>
         </div>
-        <p class="small">Select a reservation to manage it, or an available future night to create a booking. Each column represents one night; the checkout date is not a booked night. Availability counts include all active rooms, even when room search is applied.</p>
+        <p class="small">Select a reservation to manage it, or an available future night to create a booking. Each column represents one night; the checkout date is not a booked night. Availability counts include all active rooms, even when room search is applied. Payment holds are temporary: the calendar releases them automatically on the next request after expiry. Refresh the calendar to update counts.</p>
     </div>
+<script src="assets/hold-clock.js?v=1" defer></script>
 </section>
 <section id="gl-frontdesk" class="gl-screen">
     <div class="desk-heading"><div><h1>Front desk</h1><p><?=h($deskToday->format('l, d F Y'))?> · Today and outstanding stays</p></div><a class="btn" href="#gl-reception">+ New reservation</a></div>

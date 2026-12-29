@@ -21,6 +21,7 @@ function sessionFor(int $id,string $role):array {
     $token=bin2hex(random_bytes(32));$sid=bin2hex(random_bytes(24));
     session_save_path(getenv('HOTEL_TEST_SESSION_DIR'));$name=$role==='admin'?'greenleaf_admin':'greenleaf_hms';session_name($name);session_id($sid);session_start();
     $_SESSION=['gl_portal_scope'=>$role==='admin'?'admin':'public','user_id'=>$id,'role'=>$role,'auth_jwt'=>hotelJwtIssue($id,$role),'csrf'=>$token];
+    if($role==='admin')glAdminSessionBegin();
     session_write_close();session_name('greenleaf_hms');$GLOBALS['testSessionCookies'][$sid]=$name;return [$sid,$token];
 }
 function rotatedStaffSession(array $r): string {
@@ -82,7 +83,22 @@ try {
     verifyHttp($otpVerified['location']==='admin_dashboard.php','admin OTP sign-in lands on admin dashboard');
     verifyHttp(preg_match('/greenleaf_admin=([^;]+)/',$otpVerified['cookie'],$loggedAdminMatch)===1,'verified admin session rotates');
     $verifiedAdmin=$loggedAdminMatch[1];$GLOBALS['testSessionCookies'][$verifiedAdmin]='greenleaf_admin';
-    verifyHttp(request('admin_dashboard.php',null,$verifiedAdmin)['status']===200 && request('login.php',null,$verifiedAdmin)['status']===200,'verified admin login cannot redirect public login');
+    $signedAdmin=request('admin_dashboard.php',null,$verifiedAdmin);
+    verifyHttp($signedAdmin['status']===200 && request('login.php',null,$verifiedAdmin)['status']===200,'verified admin login cannot redirect public login');
+    verifyHttp(str_contains($signedAdmin['body'],'assets/admin-session.js')&&str_contains($signedAdmin['body'],'image/GreenLeafGrandlogo.png?v=2'),'authenticated admin session and favicon loaded');
+    $sessionCsrf=pageCsrf($signedAdmin);
+    verifyHttp(request('admin_session.php',['csrf'=>'wrong','action'=>'heartbeat'], $verifiedAdmin)['status']===403,'heartbeat validates CSRF');
+    verifyHttp(request('admin_session.php',['csrf'=>$sessionCsrf,'action'=>'heartbeat','active'=>'1'],$verifiedAdmin)['status']===200,'active admin heartbeat');
+    verifyHttp(request('admin_session.php',['csrf'=>$sessionCsrf,'action'=>'logout'],$verifiedAdmin)['status']===200,'tab-close logout endpoint');
+    verifyHttp(request('admin_dashboard.php',null,$verifiedAdmin)['location']==='admin_login.php','closed admin session cannot access dashboard');
+    // Expire a separate test-only session without waiting real time.
+    [$idleSid,$idleCsrf]=sessionFor($users[2],'admin');
+    session_name('greenleaf_admin');session_id($idleSid);session_start();
+    $_SESSION['gl_admin_presence']=time()-GL_ADMIN_PRESENCE_SECONDS-1;
+    session_write_close();session_name('greenleaf_hms');
+    verifyHttp(request('admin_session.php',['csrf'=>$idleCsrf,'action'=>'heartbeat','active'=>'1'],$idleSid)['status']===401,'expired presence cannot be renewed');
+    verifyHttp(request('admin_dashboard.php',null,$idleSid)['location']==='admin_login.php','expired admin session cannot access dashboard');
+
     // Admin Pro: exercise the actual browser-facing controllers and DB ledger.
     require_once dirname(__DIR__).'/greenleaf_hr.php';
     foreach (['greenleaf_staff_details.php','greenleaf_payroll.php','greenleaf_admin_search.php?q=staff'] as $path) {
@@ -90,11 +106,12 @@ try {
     }
     $dashboard=request('admin_dashboard.php',null,$admin);
     verifyHttp($dashboard['status']===200 && str_contains($dashboard['body'],'gl-admin-nav') && str_contains($dashboard['body'],'gl-bookings') && str_contains($dashboard['body'],'gl-payroll') && !str_contains($dashboard['body'],'Payroll tables are unavailable'),'Admin Pro sidebar and salary dashboard');
-    foreach (['gl-dashboard','gl-calendar','gl-frontdesk','gl-rooms','gl-bookings','gl-reception','staff-details','gl-payroll','payment-records','gl-activities','gl-rates','gl-refunds','gl-reconciliation','gl-chargebacks','gl-notifications'] as $screen) {
+    foreach (['gl-dashboard','gl-growth','gl-calendar','gl-frontdesk','gl-rooms','gl-bookings','gl-reception','staff-details','gl-payroll','payment-records','gl-activities','gl-rates','gl-refunds','gl-reconciliation','gl-chargebacks','gl-notifications'] as $screen) {
         $pattern='~<section\b[^>]*class="[^"]*\bgl-screen\b[^"]*"[^>]*id="'.preg_quote($screen,'~').'"|<section\b[^>]*id="'.preg_quote($screen,'~').'"[^>]*class="[^"]*\bgl-screen\b[^"]*"~';
         verifyHttp(preg_match_all($pattern,$dashboard['body'])===1 && str_contains($dashboard['body'],'href="#'.$screen.'"'),'unique navigable admin screen: '.$screen);
     }
     verifyHttp(str_contains($dashboard['body'],'Tonight&#039;s') || str_contains($dashboard['body'],"Tonight's room inventory"),'live inventory overview');
+    verifyHttp(str_contains($dashboard['body'],'Hotel growth')&&str_contains($dashboard['body'],'Actual payment receipts')&&str_contains($dashboard['body'],'Demo payment history')&&!str_contains($dashboard['body'],'Growth data is unavailable'),'actual growth charts on admin dashboard');
     verifyHttp(str_contains($dashboard['body'],'Reservation calendar') && str_contains($dashboard['body'],'Priority work queue'),'PMS calendar and work queue');
     verifyHttp(request('admin_dashboard.php?calendar_date%5B%5D=broken&room_search%5B%5D=broken',null,$admin)['status']===200,'malformed calendar filters safely ignored');
     verifyHttp(request('admin_operations.php?view=requests&type=room_cleaning',null,$admin)['status']===200 && str_contains(request('admin_operations.php?view=requests&type=room_cleaning',null,$admin)['body'],'data-gl-nav="housekeeping" class="gl-active"'),'housekeeping route active');
@@ -505,7 +522,7 @@ try {
     verifyHttp(booking($id)['guest_phone']===customerPhone($testPhone)&&booking($id)['guest_name']==='Booking contact snapshot','international SMS destination and customer contact snapshot saved');
     verifyHttp(count(bookingExtras($id))===2 && booking($id)['status']==='held','booking and activity snapshot stored');
     $deskPage=request('admin_dashboard.php?calendar_date='.$in.'&room_search='.rawurlencode((string)$room['room_number']),null,$admin);
-    verifyHttp($deskPage['status']===200 && str_contains($deskPage['body'],'desk-slot held') && str_contains($deskPage['body'],'admin_dashboard.php?booking='.$id.'#gl-bookings'),'active hold displayed in week calendar and links to booking');
+    verifyHttp($deskPage['status']===200 && str_contains($deskPage['body'],'desk-slot held') && str_contains($deskPage['body'],'data-hold-seconds') && str_contains($deskPage['body'],'admin_dashboard.php?booking='.$id.'#gl-bookings'),'active hold displayed in week calendar and links to booking');
     $deskFocused=request('admin_dashboard.php?booking='.$id,null,$admin);
     verifyHttp($deskFocused['status']===200 && str_contains($deskFocused['body'],'Show recent bookings'),'calendar booking filter renders real booking');
     $prefill=request('admin_dashboard.php?room='.$room['id'].'&arrival='.$in,null,$admin);
@@ -523,7 +540,7 @@ try {
     verifyHttp(request('booking_details.php?id='.$id,null,$admin)['location']==='login.php','admin cookie does not open public receipt');
     $payments=request('payment.php?id='.$id,null,$sid);
     $path='payment.php?id='.$id;
-    verifyHttp($payments['status']===200 && str_contains($payments['body'],'Normal payment at reception') && str_contains($payments['body'],'PayHere demo'),'payment choices');
+    verifyHttp($payments['status']===200 && str_contains($payments['body'],'Normal payment at reception') && str_contains($payments['body'],'PayHere demo') && str_contains($payments['body'],'Room reserved temporarily'),'payment choices and hold countdown');
     verifyHttp(str_contains(request($path,null,$sid)['body'],'Test card details'),'guest demo card preview');
     foreach (['Visa','Mastercard','Credit card','Debit card','Amex','Discover','JCB','UnionPay','Diners Club','Maestro','Bank transfer','Online payment'] as $option) {
         verifyHttp(str_contains($payments['body'],$option),'missing '.$option);
@@ -612,6 +629,9 @@ try {
     $pdo->prepare("UPDATE hms_bookings SET hold_expires_at=UTC_TIMESTAMP()-INTERVAL 1 SECOND WHERE id=?")->execute([$expired]);
     $expiredPage=request('payment.php?id='.$expired,null,$sid);
     verifyHttp(str_contains($expiredPage['body'],'Room hold expired')&&str_contains($expiredPage['body'],'Choose dates again')&&booking($expired)['status']==='expired','expired hold gets recovery screen and cannot be paid');
+    $invalidHold=createBooking(array_replace($demoData,['check_in'=>$later,'check_out'=>$laterEnd]));$ids[]=$invalidHold;
+    $pdo->prepare("UPDATE hms_bookings SET hold_expires_at=NULL WHERE id=?")->execute([$invalidHold]);
+    verifyHttp(str_contains(request('payment.php?id='.$invalidHold,null,$sid)['body'],'Room hold expired')&&booking($invalidHold)['status']==='expired','legacy null expiry released safely');
     $prepay=createBooking(array_replace($demoData,['check_in'=>$later,'check_out'=>$laterEnd]));$ids[]=$prepay;
     request('customer_booking_action.php',['csrf'=>$csrf,'booking_id'=>$prepay,'action'=>'pay_at_reception'],$sid);
     $prequote=number_format((float)booking($prepay)['total_amount'],2,'.','');

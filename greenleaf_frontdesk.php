@@ -27,7 +27,7 @@ function glDeskGrid(array $bookings, array $days): array {
 }
 function glDeskWeek(PDO $pdo, DateTimeImmutable $start): array {
     $days=glDeskDays($start);
-    $q=$pdo->prepare("SELECT id,room_id,reference,guest_name,status,check_in,check_out
+    $q=$pdo->prepare("SELECT id,room_id,reference,guest_name,status,check_in,check_out,hold_expires_at
         FROM hms_bookings WHERE check_in < ? AND check_out > ?
         AND (status IN ('confirmed','checked_in','checkout_pending','completed') OR (status='held' AND hold_expires_at>UTC_TIMESTAMP()))
         ORDER BY check_in,id");
