@@ -65,7 +65,7 @@ function glStaffAuthenticate(PDO $pdo,string $code,string $password): ?array {
     // Lock the staff row before the account row, consistently with admin resets and punch actions.
     $pdo->beginTransaction();
     try {
-        $q=$pdo->prepare('SELECT id,employment_status FROM hms_staff WHERE staff_code=? FOR UPDATE');
+        $q=$pdo->prepare('SELECT id,employment_status FROM hms_staff WHERE '.(filter_var($code,FILTER_VALIDATE_EMAIL)?'email':'staff_code').'=? FOR UPDATE');
         $q->execute([$code]);$s=$q->fetch();
         $a=null;
         if($s){
@@ -170,9 +170,9 @@ function glStaffClock(PDO $pdo,array $staff,string $action): string {
 function glStaffPortalHeader(string $title,bool $signedIn=false): void {
     $GLOBALS['gl_ui_portal']='staff';
     $name=h(glProperty()['name']);
-    echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#440101"><title>'.h($title).' | '.$name.'</title><link rel="stylesheet" href="assets/hotel.css?v=4"><link rel="stylesheet" href="assets/product.css?v=1"><link rel="stylesheet" href="assets/staff-portal.css?v=2"></head><body class="gl-portal-staff"><a class="gl-skip" href="#main-content">Skip to content</a><header class="top"><a class="brand" href="'.($signedIn?'staff_dashboard.php':'staff_login.php').'"><img src="image/GreenLeafGrandlogo.png" alt=""><span>'.$name.'<small>Staff workspace</small></span></a><nav aria-label="Staff portal navigation">';
-    if($signedIn && function_exists('glManagerCurrent') && glManagerCurrent($GLOBALS['pdo']))echo '<a href="manager_dashboard.php">Manager dashboard</a>';
-    if($signedIn)echo '<a href="staff_dashboard.php">My staff profile</a><a href="staff_password.php">Change password</a><form method="post" action="staff_logout.php">'.csrfInput().'<button class="link">Logout</button></form>';
+    echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#440101"><title>'.h($title).' | '.$name.'</title><link rel="icon" type="image/png" href="image/GreenLeafGrandlogo.png?v=2"><link rel="stylesheet" href="assets/hotel.css?v=4"><link rel="stylesheet" href="assets/product.css?v=1"><link rel="stylesheet" href="assets/staff-portal.css?v=2"></head><body class="gl-portal-staff"><a class="gl-skip" href="#main-content">Skip to content</a><header class="top"><a class="brand" href="'.($signedIn?'dashboard.php':'staff_login.php').'"><img src="image/GreenLeafGrandlogo.png" alt=""><span>'.$name.'<small>Staff workspace</small></span></a><nav aria-label="Staff portal navigation">';
+    if($signedIn && function_exists('glManagerCurrent') && glManagerCurrent($GLOBALS['pdo']))echo '<a href="manager_dashboard.php">Management operations</a>';
+    if($signedIn)echo '<a href="dashboard.php">My dashboard</a><a href="staff_password.php">Change password</a><form method="post" action="staff_logout.php">'.csrfInput().'<button class="link">Logout</button></form>';
     else echo '<a href="index.php">Hotel website</a>';
     echo '</nav></header><main id="main-content" class="wrap staff-wrap">';
     showFlash();

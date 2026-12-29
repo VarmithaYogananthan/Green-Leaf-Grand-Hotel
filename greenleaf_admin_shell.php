@@ -13,6 +13,7 @@ $glNav = [
     'gl-rooms' => ['Rooms', $glDashLink.'#gl-rooms'],
     'gl-bookings' => ['Room bookings', $glDashLink.'#gl-bookings'],
     'gl-reception' => ['Reception booking', $glDashLink.'#gl-reception'],
+    'staff-applications' => ['Staff registration approvals', 'admin_staff_applications.php'],
     'staff-details' => ['Staff details', $glDashLink.'#staff-details'],
     'gl-payroll' => ['Working hours & salary', $glDashLink.'#gl-payroll'],
     'leave-requests' => ['Staff leave approvals', 'admin_operations.php?view=leave'],
@@ -40,7 +41,7 @@ if($glIsManager){
 $glNavGroups = [
     'Property' => ['gl-dashboard','gl-growth','gl-calendar','gl-frontdesk','gl-bookings','gl-reception','gl-rooms'],
     'Hotel operations' => ['housekeeping','maintenance','guest-requests','gl-activities'],
-    'Team' => ['staff-details','shifts','leave-requests','gl-payroll'],
+    'Team' => ['staff-details','staff-applications','shifts','leave-requests','gl-payroll'],
     'Finance' => ['payment-records','gl-rates','gl-refunds','gl-reconciliation','gl-chargebacks'],
     'System' => ['gl-notifications','search'],
 ];

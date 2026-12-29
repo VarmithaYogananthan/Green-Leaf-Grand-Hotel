@@ -52,7 +52,7 @@ try {
 </style>
 <section class="panel gl-screen" id="staff-details">
     <div class="gl-overview-head">
-        <h2>Staff details</h2>
+        <h2>Staff details</h2><a class="btn" href="admin_staff_applications.php">Registration approvals</a>
         <div class="actions"><a class="btn" href="greenleaf_staff_details.php#staff-form">Add staff</a><a class="btn muted" href="greenleaf_staff_details.php">View / edit staff</a><a class="btn muted" href="staff_management.php">Manage shifts</a><a class="btn" href="#gl-payroll">Salary &amp; work hours</a></div>
     </div>
     <?php if ($glStaffError): ?>
@@ -61,8 +61,8 @@ try {
         <?php if(glStaffPortalEnabled()&&glDemoPayrollEnabled()):?>
         <form method="post" action="staff_access.php" class="actions"><?=csrfInput()?><input type="hidden" name="action" value="setup_demo_manager"><button>Set up demo Manager login</button><span class="small">Creates the sample manager if missing; never resets an existing password.</span></form>
         <?php endif;?>
-        <?php if(glDemoPayrollEnabled() && $glSampleStaffCount<10):?>
-            <form method="post" action="greenleaf_staff_details.php"><?=csrfInput()?><input type="hidden" name="action" value="seed_samples"><p class="small">Add 10 fictional staff with schedules and sample salaries. Existing staff records are preserved.</p><button>Add 10 sample staff</button></form>
+        <?php if(glDemoPayrollEnabled()):?>
+            <form method="post" action="greenleaf_staff_details.php"><?=csrfInput()?><input type="hidden" name="action" value="seed_staff_demo"><p class="small">Add or complete 11 fictional staff profiles, duty schedules, attendance, leave and demo salary payouts. Existing records are preserved.</p><button>Add / complete staff demo details</button></form>
         <?php endif;?>
         <p><strong><?= $glStaffCount ?></strong> staff member<?= $glStaffCount===1?'':'s' ?> registered<?php if($glSampleStaffCount):?> · <?= $glSampleStaffCount ?> sample staff<?php endif;?></p>
         <?php if (!$glStaff): ?>

@@ -100,10 +100,10 @@ uiHeader('Staff payroll & attendance');
 <?php elseif($sample && glDemoPayrollEnabled()):?><p><?= $demoRemaining===0?'Demo salary fully paid for this month.':'Set a sample salary before paying.' ?></p>
 <?php elseif($sample):?><p>Demo payments are only available on localhost.</p><?php endif;?>
 </section>
-<section class="panel gl-searchable" id="attendance"><h2>Actual staff attendance</h2>
+<section class="panel gl-searchable" id="attendance"><h2><?=$sample?'Demo staff attendance':'Actual staff attendance'?></h2>
 <p class="small">Enter Sri Lanka local time. Saving the same arrival date updates that day's attendance; it does not create a duplicate record. Self-reported staff clock entries appear here automatically and may be corrected by an administrator.</p>
 <form method="post"><?=csrfInput()?><input type="hidden" name="action" value="attendance"><input type="hidden" name="staff_id" value="<?=$staffId?>"><input type="hidden" name="month" value="<?=h($month)?>">
-<div class="fields"><label>Actual arrival<input type="datetime-local" name="arrived_at" required></label><label>Actual departure (if finished)<input type="datetime-local" name="left_at"></label></div><button>Save attendance</button></form>
+<div class="fields"><label><?=$sample?'Demo arrival':'Actual arrival'?><input type="datetime-local" name="arrived_at" required></label><label><?=$sample?'Demo departure':'Actual departure (if finished)'?><input type="datetime-local" name="left_at"></label></div><button>Save attendance</button></form>
 <?php if(!$attendance):?><p>No attendance for this month.</p><?php else:?>
 <div class="table-scroll"><table><thead><tr><th>Date</th><th>Arrived</th><th>Left</th><th>Elapsed work time</th><th>Last recorded by</th></tr></thead><tbody><?php foreach($attendance as $a):$minutes=$a['left_at']?max(0,(int)((strtotime($a['left_at'])-strtotime($a['arrived_at']))/60)):0;?><tr><td><?=h((string)$a['work_date'])?></td><td><?=h((string)$a['arrived_at'])?></td><td><?=h((string)($a['left_at']??'Still at work / not recorded'))?></td><td><?=$a['left_at']?intdiv($minutes,60).'h '.($minutes%60).'m':'—'?></td><td><?=(int)$a['recorded_by']===0?'Staff (self-reported)':'Administrator'?></td></tr><?php endforeach;?></tbody></table></div>
 <?php endif;?></section>

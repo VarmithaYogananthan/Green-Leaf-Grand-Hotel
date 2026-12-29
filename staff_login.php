@@ -17,7 +17,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         if(isset($_SESSION['gl_staff_block_until']))unset($_SESSION['gl_staff_block_until'],$_SESSION['gl_staff_attempts']);
         $authenticated=null;
         try{
-            if(preg_match('/^[A-Za-z0-9-]{2,20}$/D',$code) && strlen($password)>0 && strlen($password)<=72 && !str_contains($password,"\0")){
+            if((preg_match('/^[A-Za-z0-9-]{2,20}$/D',$code)||(strlen($code)<=190&&filter_var($code,FILTER_VALIDATE_EMAIL))) && strlen($password)>0 && strlen($password)<=72 && !str_contains($password,"\0")){
                 $authenticated=glStaffAuthenticate($pdo,$code,$password);
             }
             if($authenticated){
@@ -26,7 +26,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             }
             $_SESSION['gl_staff_attempts']=(int)($_SESSION['gl_staff_attempts']??0)+1;
             if($_SESSION['gl_staff_attempts']>=5)$_SESSION['gl_staff_block_until']=time()+900;
-            $error='Invalid staff ID or password, or access is temporarily unavailable.';
+            $error='Invalid staff ID/email or password, or staff access is pending or unavailable.';
         }catch(Throwable $e){
             error_log('Staff login: '.$e->getMessage());
             $error='Staff login is unavailable. Contact your administrator.';
@@ -37,7 +37,7 @@ glStaffPortalHeader('Staff login');
 ?>
 <section class="panel staff-auth">
     <div class="actions"><a class="btn muted" href="login.php">Customer</a><a class="btn" aria-current="page" href="login.php?portal=staff">Staff / Manager</a></div><h1>Staff / Manager login</h1>
-    <p class="small">Use the staff ID and temporary or personal password provided by your hotel administrator.</p>
+    <p class="small">Use your approved staff email or staff ID and password. Staff applications must be approved by an administrator.</p>
     <?php if($error):?><p class="alert error" role="alert"><?=h($error)?></p><?php endif;?>
     <?php if($hotelUser):?>
         <p>You are signed in to another hotel account. Log out first or use a private browser window.</p>
@@ -45,11 +45,11 @@ glStaffPortalHeader('Staff login');
     <?php else:?>
         <form method="post" action="login.php?portal=staff">
             <?=csrfInput()?>
-            <label>Staff ID<input name="staff_code" required maxlength="20" autocomplete="username" placeholder="GL-SAMPLE-001" value="<?=h(substr($code,0,20))?>"></label>
+            <label>Staff ID or email<input name="staff_code" required maxlength="190" autocomplete="username" placeholder="Staff ID or registered email" value="<?=h(substr($code,0,190))?>"></label>
             <label>Password<input type="password" name="password" required maxlength="72" autocomplete="current-password"></label>
             <button type="submit">Sign in</button>
         </form>
-        <p class="small">Forgot your password? Ask your administrator to reset staff access.</p>
+        <p><a href="staff_register.php">Register for staff access</a></p><p class="small">Forgot your password? Ask your administrator to reset staff access.</p>
     <?php endif;?>
 </section>
 <?php uiFooter();?>

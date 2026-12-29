@@ -56,7 +56,7 @@ if (is_file($configFile)) {
         'hotel_opening_hours'=>(string)getenv('HOTEL_OPENING_HOURS'),
         'hotel_map_query'=>(string)getenv('HOTEL_MAP_QUERY'),
         'local_payment_demo'=>getenv('HOTEL_LOCAL_PAYMENT_DEMO') === 'false'?false:null,
-        'staff_portal_enabled'=>getenv('HOTEL_STAFF_PORTAL_ENABLED')==='1',
+        'staff_portal_enabled'=>!in_array(getenv('HOTEL_STAFF_PORTAL_ENABLED'),['0','false'],true),
         'mail_host'=>(string)getenv('HOTEL_MAIL_HOST'), 'mail_port'=>(int)(getenv('HOTEL_MAIL_PORT') ?: 587),
         'mail_user'=>(string)getenv('HOTEL_MAIL_USER'), 'mail_pass'=>(string)getenv('HOTEL_MAIL_PASS'),
         'mail_from'=>(string)getenv('HOTEL_MAIL_FROM'),

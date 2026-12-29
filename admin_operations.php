@@ -17,7 +17,7 @@ $type=is_string($_GET['type']??null)?$_GET['type']:'all';
 if(!isset($types[$type])||$isLeave)$type='all';
 $search=is_string($_GET['q']??null)?trim(substr($_GET['q'],0,120)):'';
 $record=max(0,(int)($_GET['id']??0));$page=max(1,min(100000,(int)($_GET['page']??1)));
-$limit=25;$rows=[];$candidates=[];$events=[];$metrics=[];$total=0;$ready=true;$error='';
+$limit=25;$rows=[];$demoDuties=[];$candidates=[];$events=[];$metrics=[];$total=0;$ready=true;$error='';
 if($_SERVER['REQUEST_METHOD']==='POST'){
     verifyCsrf();
     try{
@@ -33,6 +33,11 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 }
 try{
     $metrics=glOpMetrics($pdo);$args=[];$where=[];
+    if(!$isLeave&&!$manager&&in_array($type,['room_cleaning','maintenance','room_service','all'],true)){
+        $department=glOpDepartment($type);
+        $q=$pdo->prepare("SELECT sh.*,s.full_name,s.staff_code FROM hms_staff_shifts sh JOIN hms_staff s ON s.id=sh.staff_id WHERE s.staff_code LIKE 'GL-SAMPLE-%' AND sh.work_description LIKE 'DEMO STAFF %'".($department?' AND sh.service_name=?':'')." ORDER BY sh.starts_at DESC LIMIT 30");
+        $q->execute($department?[$department]:[]);$demoDuties=$q->fetchAll();
+    }
     if($isLeave){
         $base=" FROM gl_staff_leave_requests l JOIN hms_staff s ON s.id=l.staff_id";
         $alias='l';$fields="l.*,s.full_name,s.staff_code,s.job_title,
@@ -89,6 +94,7 @@ $glAdminPage=$isLeave?'leave-requests':(['room_cleaning'=>'housekeeping','mainte
 <label>Status<select name="status"><?php foreach(array_merge(['open','all'],$states) as $s):?><option value="<?=h($s)?>" <?=$s===$filter?'selected':''?>><?=h($s==='open'?'Open / awaiting action':glOpLabel($s))?></option><?php endforeach;?></select></label>
 <?php if(!$isLeave):?><label>Type<select name="type"><option value="all">All types</option><?php foreach($types as $k=>$v):?><option value="<?=h($k)?>" <?=$k===$type?'selected':''?>><?=h($v)?></option><?php endforeach;?></select></label><?php endif;?>
 <button>Search</button><a class="btn muted" href="<?=h($operationsPage)?>?view=<?=h($view)?>">Reset</a></form>
+<?php if($demoDuties):?><section class="panel gl-searchable"><div class="gl-overview-head"><h2>Demo staff duty assignments</h2><a href="staff_management.php">Shift roster</a></div><p class="small">Fictional duties, separate from genuine customer requests and complaints.</p><div class="table-scroll"><table><thead><tr><th>Staff</th><th>Duty</th><th>Schedule</th><th>Status</th></tr></thead><tbody><?php foreach($demoDuties as $d):?><tr><td><?=h($d['full_name'].' · '.$d['staff_code'])?></td><td><?=h($d['work_description'])?></td><td><?=h($d['starts_at'].' – '.$d['ends_at'])?></td><td><?=h(glOpLabel($d['shift_status']))?></td></tr><?php endforeach;?></tbody></table></div></section><?php endif;?>
 <p><strong><?=$total?></strong> matching record<?=$total===1?'':'s'?><?=$record?' · Showing record #'.$record:''?></p>
 <?php if(!$rows):?><section class="panel"><p>No matching records.</p></section><?php endif;?>
 <?php foreach($rows as $r):?>

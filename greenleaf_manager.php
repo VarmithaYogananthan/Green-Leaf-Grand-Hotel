@@ -13,7 +13,7 @@ function glManagerCurrent(PDO $pdo): ?array {
     return ['id'=>(int)$staff['id'],'name'=>$staff['full_name'],'role'=>'manager','staff_code'=>$staff['staff_code']];
 }
 function glStaffLanding(PDO $pdo,int $staffId): string {
-    return glManagerEnabled($pdo,$staffId)?'manager_dashboard.php':'staff_dashboard.php';
+    return 'dashboard.php';
 }
 function requireHotelOperator(): array {
     global $pdo;

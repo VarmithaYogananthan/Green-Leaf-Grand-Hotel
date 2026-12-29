@@ -3,7 +3,7 @@ declare(strict_types=1);
 require_once __DIR__.'/property-profile.php';
 require_once __DIR__.'/greenleaf_admin_session.php';
 function cfg(string $key, mixed $default=''): mixed { global $cfg; return $cfg[$key] ?? $default; }
-function glStaffPortalEnabled(): bool { return cfg('staff_portal_enabled',false)===true; }
+function glStaffPortalEnabled(): bool { return cfg('staff_portal_enabled',true)===true; }
 function baseUrl(string $path=''): string { return rtrim((string)cfg('base_url'), '/').'/'.ltrim($path,'/'); }
 function redirect(string $path): never { header('Location: '.$path, true, 303); exit; }
 function csrf(): string { if (empty($_SESSION['csrf'])) $_SESSION['csrf']=bin2hex(random_bytes(32)); return $_SESSION['csrf']; }
@@ -77,7 +77,7 @@ function postLoginDestination(array $user): string {
         $room = activeRoom((int)$m[1]);
         if ($room) return 'bookroom.php?id='.(int)$room['id']; // Choose stay dates only after customer authentication.
     }
-    return 'mybooking.php';
+    return 'dashboard.php';
 }
 function requireGuest(): array { $u=guest(); if (!$u) redirect(defined('GL_ADMIN_SESSION')&&GL_ADMIN_SESSION?'admin_login.php':'login.php'); return $u; }
 function requireCustomer(): array { $u=requireGuest(); if ($u['role']!=='customer') errorPage('Customer account required','Please sign in with a customer account.',403); return $u; }
@@ -108,7 +108,7 @@ function uiHeader(string $title, bool $adminAuth=false): void {
     } else {
         echo '<nav aria-label="Main navigation">'.$nav('index.php','Home').$nav('rooms.php','Rooms').$nav('activities.php','Extra activities').$nav('contact.php','Contact');
         if (!$user) echo '<a class="gl-nav-signin" href="login.php"'.($page==='login.php'?' aria-current="page"':'').'>Sign in</a>';
-        else echo $nav('mybooking.php','My dashboard').$nav('guest_requests.php','Complaints & services').'<form method="post" action="logout.php">'.csrfInput().'<button class="link" type="submit">Logout</button></form>';
+        else echo $nav('dashboard.php','My dashboard').$nav('guest_requests.php','Complaints & services').'<form method="post" action="logout.php">'.csrfInput().'<button class="link" type="submit">Logout</button></form>';
         echo '</nav>';
     }
     echo '</header><main id="main-content" class="wrap">';

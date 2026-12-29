@@ -12,6 +12,11 @@ $values=['staff_code'=>'','full_name'=>'','job_title'=>'','phone'=>'','email'=>'
 try {
     if ($_SERVER['REQUEST_METHOD']==='POST') {
         verifyCsrf();
+        if (($_POST['action']??'')==='seed_staff_demo') {
+            $r=glSeedStaffDemo($pdo,(int)$admin['id']);
+            flash(array_sum($r)?'Demo data ready: '.$r['staff'].' new profiles, '.$r['shifts'].' duties, '.$r['attendance'].' attendance records, '.$r['leave'].' leave applications, '.$r['payments'].' simulated salary payouts. Existing data preserved.':'Demo details already exist for this month. No records changed.','success');
+            redirect('admin_dashboard.php#staff-details');
+        }
         if (($_POST['action']??'')==='seed_samples') {
             $added=glSeedSampleStaff($pdo,(int)$admin['id']);
             flash($added ? "$added sample staff added. Ready for local demo salary payments." : 'All 10 sample staff already exist. No records changed.','success');
@@ -79,13 +84,13 @@ uiHeader('Staff details');
 ?>
 <?php $glAdminPage='staff-details'; require __DIR__.'/greenleaf_admin_shell.php'; ?>
 <p><a href="admin_dashboard.php#staff-details">← Admin dashboard</a> · <a href="staff_management.php">Shift management</a> · <a href="greenleaf_payroll.php">Payroll</a> · <a href="greenleaf_admin_search.php">Search all</a></p>
-<h1>Staff details</h1>
+<h1>Staff details</h1><p><a class="btn" href="admin_staff_applications.php">Staff registration approvals</a></p>
 <?php if(glStaffPortalEnabled()&&glDemoPayrollEnabled()):?>
 <form class="panel" method="post" action="staff_access.php"><?=csrfInput()?><input type="hidden" name="action" value="setup_demo_manager"><h2>Demo Manager account</h2><p>Set up the fictional Hotel Manager (GL-SAMPLE-001) and generate a one-time temporary password only if no login exists. Existing profile and password are preserved.</p><button>Set up demo Manager login</button></form>
 <?php endif;?>
 
-<?php if(glDemoPayrollEnabled() && count(array_filter($staff,fn($s)=>glIsSampleStaff((string)$s['staff_code'])))<10):?>
-<form class="panel" method="post"><?=csrfInput()?><input type="hidden" name="action" value="seed_samples"><p>Add 10 fictional staff with work schedules and sample salaries for the local project. Existing records are preserved.</p><button>Add 10 sample staff</button></form>
+<?php if(glDemoPayrollEnabled()):?>
+<form class="panel" method="post"><?=csrfInput()?><input type="hidden" name="action" value="seed_staff_demo"><h2>Staff demo data</h2><p>Populate up to 11 fictional staff with shifts, completed duties, attendance, leave examples and simulated salary payments. No actual payouts or bookings.</p><button>Add / complete staff demo details</button></form>
 <?php endif;?>
 <?php if ($error): ?><p class="alert error"><?=h($error)?></p><?php endif; ?>
 <section id="staff-form" class="panel">

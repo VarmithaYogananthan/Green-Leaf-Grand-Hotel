@@ -177,6 +177,51 @@ try {
         $pdo->prepare("DELETE FROM hms_audit WHERE admin_id=? AND booking_id IS NULL")->execute([$users[2]]);
     }
 
+    // Staff self-registration never creates a login before an administrator has approved it.
+    $appEmail='staff-application-'.bin2hex(random_bytes(6)).'@example.invalid';
+    $appPassword='Staff-Application-123!';
+    $apply=request('staff_register.php');
+    verifyHttp($apply['status']===200 && str_contains($apply['body'],'Apply for staff access') && str_contains(request('signup.php')['body'],'Staff registration'),'customer/staff registration choice');
+    verifyHttp(preg_match('/greenleaf_hms=([^;]+)/',$apply['cookie'],$appSessionMatch)===1,'application session');
+    $appSid=$appSessionMatch[1];$appCsrf=pageCsrf($apply);$GLOBALS['testSessionCookies'][$appSid]='greenleaf_hms';
+    $applicationId=0;$approvedStaffId=0;
+    try{
+        $details=['csrf'=>$appCsrf,'full_name'=>'CI Staff Applicant','email'=>$appEmail,'phone'=>'0771234567','requested_role'=>'Receptionist','department'=>'reception','password'=>$appPassword,'confirm_password'=>$appPassword];
+        verifyHttp(request('staff_register.php',$details,$appSid)['location']==='login.php?portal=staff','staff registration submitted');
+        $q=$pdo->prepare('SELECT * FROM gl_staff_applications WHERE email=?');$q->execute([$appEmail]);$record=$q->fetch();$applicationId=(int)$record['id'];
+        verifyHttp($record['status']==='pending'&&password_verify($appPassword,$record['password_hash'])&&$record['staff_id']===null,'pending application with hashed password and no staff account');
+        verifyHttp(request('staff_register.php',$details,$appSid)['status']===303,'duplicate application safely handled');
+        verifyHttp(request('login.php?portal=staff',['csrf'=>$appCsrf,'staff_code'=>$appEmail,'password'=>$appPassword],$appSid)['status']===200,'pending staff cannot log in');
+        $decision=['csrf'=>$adminCsrf,'id'=>$applicationId,'action'=>'approve','job_title'=>'Receptionist','department'=>'reception','salary'=>'45000.00','start_time'=>'07:00','end_time'=>'15:00'];
+        verifyHttp(request('admin_staff_applications.php',array_replace($decision,['csrf'=>$csrf]),$sid)['location']==='admin_login.php','customer cannot approve staff');
+        verifyHttp(str_contains(request('admin_staff_applications.php',$decision,$admin)['body'],'Verify employment'),'approval requires explicit verification');
+        $decision['verified']='yes';
+        verifyHttp(request('admin_staff_applications.php',$decision,$admin)['status']===303,'admin approves application');
+        $q->execute([$appEmail]);$record=$q->fetch();$approvedStaffId=(int)$record['staff_id'];
+        verifyHttp($record['status']==='approved'&&$approvedStaffId>0&&$record['password_hash']===null,'approval creates account, removes application hash');
+        $q2=$pdo->prepare('SELECT enabled,must_change_password,password_hash FROM gl_staff_accounts WHERE staff_id=?');$q2->execute([$approvedStaffId]);$account=$q2->fetch();
+        verifyHttp((int)$account['enabled']===1&&(int)$account['must_change_password']===0&&password_verify($appPassword,$account['password_hash']),'approved login uses selected password');
+        verifyHttp(request('admin_staff_applications.php',$decision,$admin)['status']===200,'cannot approve a second time');
+        $logged=request('staff_login.php',['csrf'=>$appCsrf,'staff_code'=>$appEmail,'password'=>$appPassword],$appSid);
+        verifyHttp($logged['location']==='dashboard.php','approved staff logs into shared dashboard');
+        $approvedSession=rotatedStaffSession($logged);
+        $staffDashboard=request('dashboard.php?view=profile',null,$approvedSession);
+        verifyHttp($staffDashboard['status']===200&&str_contains($staffDashboard['body'],'CI Staff Applicant')&&!str_contains($staffDashboard['body'],'Submit complaint'),'staff receives own profile content only');
+        verifyHttp(request('admin_dashboard.php',null,$approvedSession)['location']==='admin_login.php','ordinary staff cannot enter admin');
+        verifyHttp(request('manager_dashboard.php',null,$approvedSession)['status']===403,'self-registered staff cannot gain management permissions');
+        $customerView=request('dashboard.php',null,$sid);
+        verifyHttp($customerView['status']===200&&str_contains($customerView['body'],'Submit complaint')&&!str_contains($customerView['body'],'My attendance'),'customer sees only guest dashboard content');
+        @unlink(getenv('HOTEL_TEST_SESSION_DIR').'/sess_'.$approvedSession);
+    }finally{
+        if($applicationId)$pdo->prepare('DELETE FROM gl_staff_applications WHERE id=?')->execute([$applicationId]);
+        if($approvedStaffId){
+            foreach(['gl_staff_profiles','hms_staff_services','gl_staff_accounts'] as $table)$pdo->prepare('DELETE FROM '.$table.' WHERE staff_id=?')->execute([$approvedStaffId]);
+            $pdo->prepare('DELETE FROM hms_staff WHERE id=?')->execute([$approvedStaffId]);
+        }
+        $pdo->prepare("DELETE FROM hms_audit WHERE admin_id=? AND booking_id IS NULL")->execute([$users[2]]);
+        @unlink(getenv('HOTEL_TEST_SESSION_DIR').'/sess_'.$appSid);
+    }
+
     // Sample roster is opt-in, administrator-only, idempotent and demo-payment-only.
     verifyHttp((int)$pdo->query("SELECT COUNT(*) FROM hms_staff WHERE staff_code LIKE 'GL-SAMPLE-%'")->fetchColumn()===0,'clean sample roster fixture');
     $seed=['csrf'=>$adminCsrf,'action'=>'seed_samples'];
@@ -231,7 +276,7 @@ try {
         $changeCsrf=pageCsrf(request('staff_password.php',null,$portalSid));
         $newPassword=bin2hex(random_bytes(12));
         $change=request('staff_password.php',['csrf'=>$changeCsrf,'current'=>$temp[1],'new'=>$newPassword,'repeat'=>$newPassword],$portalSid);
-        verifyHttp($change['location']==='manager_dashboard.php','manager changes temporary password and opens restricted operations dashboard');
+        verifyHttp($change['location']==='dashboard.php','manager changes temporary password and opens shared user dashboard');
         $portalSid=rotatedStaffSession($change);
         $otherStaffId=(int)$sampleRows[1]['id'];
         $profilePage=request('staff_dashboard.php?view=profile&staff_id='.$otherStaffId,null,$portalSid);
@@ -375,6 +420,21 @@ try {
         $managerDisabledAfter=$pdo->query("SELECT enabled,session_key,password_hash FROM gl_staff_accounts WHERE staff_id=".$sampleId)->fetch();
         verifyHttp($managerDisabled===$managerDisabledAfter && (int)$managerDisabledAfter['enabled']===0,'disabled account and changed password stay intact');
 
+        // Full fictional staff data adds the maintenance department, historical attendance, leave, and demo-only pay.
+        $actualBeforeFull=glRevenue($pdo,$month);
+        $fullSeed=['csrf'=>$adminCsrf,'action'=>'seed_staff_demo'];
+        verifyHttp(request('greenleaf_staff_details.php',$fullSeed,$admin)['location']==='admin_dashboard.php#staff-details','full staff demo seed');
+        verifyHttp((int)$pdo->query("SELECT COUNT(*) FROM hms_staff WHERE staff_code LIKE 'GL-SAMPLE-%'")->fetchColumn()===11,'expanded sample staff roster');
+        verifyHttp((int)$pdo->query("SELECT COUNT(*) FROM gl_staff_attendance a JOIN hms_staff s ON s.id=a.staff_id WHERE s.staff_code LIKE 'GL-SAMPLE-%'")->fetchColumn()>20,'fictional past attendance created for sample identities');
+        verifyHttp((int)$pdo->query("SELECT COUNT(DISTINCT status) FROM gl_staff_leave_requests WHERE reason LIKE 'DEMO STAFF %'")->fetchColumn()===4,'demo leave decision examples');
+        verifyHttp((int)$pdo->query("SELECT COUNT(*) FROM gl_salary_payments WHERE mode='demo' AND receipt_reference LIKE 'DEMO-SAL-SEED-%'")->fetchColumn()>0,'sample simulated salary payments');
+        verifyHttp(glRevenue($pdo,$month)===$actualBeforeFull,'demo does not modify actual revenue');
+        $countDemo=function()use($pdo){
+            return array_map(fn($t)=>(int)$pdo->query("SELECT COUNT(*) FROM ".$t)->fetchColumn(),['hms_staff','hms_staff_shifts','gl_staff_attendance','gl_staff_leave_requests','gl_salary_months','gl_salary_payments']);
+        };
+        $beforeRepeat=$countDemo();
+        verifyHttp(request('greenleaf_staff_details.php',$fullSeed,$admin)['status']===303&&$countDemo()===$beforeRepeat,'full demo seeder idempotent');
+        verifyHttp(str_contains(request('admin_operations.php?view=requests&type=maintenance',null,$admin)['body'],'Demo staff duty assignments'),'demo work displayed separately');
         @unlink(getenv('HOTEL_TEST_SESSION_DIR').'/sess_'.$portalSid);
     } finally {
         $sampleIds=$pdo->query("SELECT id FROM hms_staff WHERE staff_code LIKE 'GL-SAMPLE-%'")->fetchAll(PDO::FETCH_COLUMN);
@@ -573,8 +633,8 @@ try {
     verifyHttp(booking($id)['status']==='completed' && pendingRefundAmount($id)===0.0,'completed payment protected');
     $receipt=request('booking_details.php?id='.$id,null,$sid);
     verifyHttp($receipt['status']===200 && str_contains($receipt['body'],'Itemized bill') && str_contains($receipt['body'],'COMPLETED') && !str_contains($receipt['body'],'Cancel reservation</button>'),'completed receipt and no cancel button');
-    $customerDashboard=request('mybooking.php',null,$sid)['body'];
-    verifyHttp(str_contains($customerDashboard,'Customer dashboard')&&str_contains($customerDashboard,'Submit complaint')&&str_contains($customerDashboard,'Review room')&&str_contains($customerDashboard,'Review hotel'),'customer dashboard shows reviews and complaints');
+    $customerDashboard=request('dashboard.php',null,$sid)['body'];
+    verifyHttp(str_contains($customerDashboard,'My dashboard')&&str_contains($customerDashboard,'Submit complaint')&&str_contains($customerDashboard,'Review room')&&str_contains($customerDashboard,'Review hotel'),'customer dashboard shows reviews and complaints');
     verifyHttp(request('payhere_notify.php',[])['status']===400,'malformed gateway HTTP request rejected');
     verifyHttp(request('cli/check_integrations.php')['status']===404 && request('tests/http_booking_test.php')['status']===404,'private scripts blocked');
     $demoData=['room_id'=>$room['id'],'user_id'=>$users[0],'guest_name'=>'Test guest','guest_email'=>'demo@example.invalid','guest_phone'=>'+94770000000','source'=>'website','check_in'=>$out,'check_out'=>(new DateTimeImmutable($out))->modify('+1 day')->format('Y-m-d'),'guests'=>1,'services'=>array_column($services,'id')];
