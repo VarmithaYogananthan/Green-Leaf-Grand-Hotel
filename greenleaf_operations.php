@@ -69,6 +69,10 @@ function glOpDecideLeave(PDO $pdo,int $adminId,int $id,string $decision,mixed $n
 function glOpEligible(string $type,string $status): bool {
     return $type==='complaint'?in_array($status,['confirmed','checked_in','checkout_pending','completed','cancelled'],true):in_array($status,['checked_in','checkout_pending'],true);
 }
+// Confirmed guests can plan services before arrival; staff work still requires check-in.
+function glOpCanRequest(string $type,string $status): bool {
+    return isset(glOpTypes()[$type]) && ($status==='confirmed'||glOpEligible($type,$status));
+}
 function glOpEvent(PDO $pdo,int $id,string $who,int $actor,string $status,string $note=''): void {
     if($who==='admin'&&!empty($GLOBALS['glManagerActor']))$who='manager';
     $pdo->prepare('INSERT INTO gl_guest_request_events(request_id,actor_role,actor_id,status,note) VALUES(?,?,?,?,?)')->execute([$id,$who,$actor,$status,$note]);
@@ -78,7 +82,7 @@ function glOpSubmit(PDO $pdo,int $customer,int $bookingId,mixed $type,mixed $des
     $description=glOpText($description);
     return glOpTx($pdo,function()use($pdo,$customer,$bookingId,$type,$description){
         $q=$pdo->prepare('SELECT user_id,status FROM hms_bookings WHERE id=? FOR UPDATE');$q->execute([$bookingId]);$b=$q->fetch();
-        if(!$b||(int)$b['user_id']!==$customer||!glOpEligible($type,$b['status']))throw new DomainException('This request is not available for that reservation.');
+        if(!$b||(int)$b['user_id']!==$customer||!glOpCanRequest($type,$b['status']))throw new DomainException('This request is not available for that reservation.');
         $q=$pdo->prepare("SELECT COUNT(*) FROM gl_guest_requests WHERE booking_id=? AND request_type=? AND status IN ('pending','assigned','in_progress')");
         $q->execute([$bookingId,$type]);if($q->fetchColumn())throw new DomainException('An open request of this type already exists. Track its progress below.');
         $pdo->prepare('INSERT INTO gl_guest_requests(booking_id,request_type,description) VALUES(?,?,?)')->execute([$bookingId,$type,$description]);
@@ -134,7 +138,7 @@ function glOpAdminUpdate(PDO $pdo,int $adminId,int $id,array $input): void {
         $status=$r['status'];$assigned=$r['assigned_staff_id'];
         if($action==='assign'){
             if($r['request_type']==='complaint')throw new DomainException('Complaints are handled privately by admin.');
-            if(!glOpEligible($r['request_type'],$r['booking_status']))throw new DomainException('The guest is no longer checked in. Review and close this request.');
+            if(!glOpEligible($r['request_type'],$r['booking_status']))throw new DomainException($r['booking_status']==='confirmed'?'The guest has not checked in yet. Keep the advance request pending until arrival.':'The guest is no longer checked in. Review and close this request.');
             glOpCheckAssignee($pdo,$assignee,$r['request_type']);$status='assigned';$assigned=$assignee;
         }elseif($action==='acknowledge'){
             if($r['request_type']!=='complaint'||$r['status']!=='pending')throw new DomainException('Only a pending complaint can be acknowledged.');
@@ -145,7 +149,7 @@ function glOpAdminUpdate(PDO $pdo,int $adminId,int $id,array $input): void {
         }elseif($action==='resolve'){$status='resolved';}
         elseif($action==='reject'){$status='rejected';}
         elseif($action==='reopen'){
-            if(!glOpEligible($r['request_type'],$r['booking_status']))throw new DomainException('This booking is no longer eligible for this service.');
+            if(!glOpCanRequest($r['request_type'],$r['booking_status']))throw new DomainException('This booking is no longer eligible for this service.');
             $q=$pdo->prepare("SELECT COUNT(*) FROM gl_guest_requests WHERE booking_id=? AND request_type=? AND id<>? AND status IN ('pending','assigned','in_progress')");
             $q->execute([$r['booking_id'],$r['request_type'],$id]);if($q->fetchColumn())throw new DomainException('Another open request of this type already exists.');
             $status='pending';$assigned=null;
