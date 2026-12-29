@@ -353,14 +353,31 @@ try {
         $opsBooking=(int)$pdo->lastInsertId();
         try {
             $clean=['csrf'=>$csrf,'action'=>'submit','booking_id'=>$opsBooking,'request_type'=>'room_cleaning','description'=>'CI clean room'];
-            verifyHttp(str_contains(request('guest_requests.php',$clean,$sid)['body'],'not available for that reservation'),'cleaning requires check-in');
+            $requestPage='guest_requests.php?booking_id='.$opsBooking;
+            $advancePage=request($requestPage,null,$sid)['body'];
+            verifyHttp(str_contains($advancePage,'data-status="confirmed" data-can-request="1" selected'),'confirmed booking enables services');
+            foreach(['room_cleaning','maintenance','room_service','other','complaint'] as $type){
+                verifyHttp(preg_match('/<option value="'.preg_quote($type,'/').'"(?![^>]*disabled)[^>]*>/',$advancePage)===1,'confirmed guest can select '.$type);
+                if($type==='room_cleaning')continue;
+                $advance=$clean;$advance['request_type']=$type;$advance['description']='CI advance '.$type;
+                verifyHttp(request('guest_requests.php',$advance,$sid)['status']===303,'confirmed guest submits '.$type);
+                $advanceId=(int)$pdo->query("SELECT MAX(id) FROM gl_guest_requests WHERE booking_id=".$opsBooking)->fetchColumn();
+                verifyHttp(request('guest_requests.php',['csrf'=>$csrf,'action'=>'cancel','request_id'=>$advanceId],$sid)['status']===303,'guest cancels advance '.$type);
+            }
+            $invalidAdvance=$clean;$invalidAdvance['request_type']='maintenance';$invalidAdvance['description']='';
+            $invalidPage=request('guest_requests.php',$invalidAdvance,$sid)['body'];
+            verifyHttp(str_contains($invalidPage,'Enter text up to')&&preg_match('/<option value="maintenance" selected(?:\s|>)/',$invalidPage)===1,'request selection is retained after validation error');
+            verifyHttp(request('guest_requests.php',$clean,$sid)['status']===303,'confirmed guest submits advance cleaning');
+            $advanceTask=(int)$pdo->query("SELECT MAX(id) FROM gl_guest_requests WHERE booking_id=".$opsBooking)->fetchColumn();
+            verifyHttp(str_contains(request($adminReq,null,$admin)['body'],'Advance service request: keep pending'),'admin sees advance cleaning');
+            verifyHttp(str_contains(request($adminReq,['csrf'=>$adminCsrf,'id'=>$advanceTask,'action'=>'assign','staff_id'=>$sampleId,'priority'=>'normal','note'=>''],$admin)['body'],'has not checked in yet'),'advance cleaning cannot start before arrival');
+            verifyHttp(str_contains(request('guest_requests.php',null,$sid)['body'],'Advance request received'),'customer sees advance request status');
             $pdo->prepare("UPDATE hms_bookings SET status='checked_in',checked_in_at=UTC_TIMESTAMP() WHERE id=?")->execute([$opsBooking]);
             $forged=$clean;$forged['csrf']=$otherCsrf;
             verifyHttp(str_contains(request('guest_requests.php',$forged,$other)['body'],'not available for that reservation'),'customer cannot submit for another booking');
             $badCsrf=$clean;$badCsrf['csrf']='bad';
             verifyHttp(request('guest_requests.php',$badCsrf,$sid)['status']===403,'guest request requires CSRF');
-            verifyHttp(request('guest_requests.php',$clean,$sid)['status']===303,'guest requests cleaning');
-            $task=(int)$pdo->query("SELECT id FROM gl_guest_requests WHERE booking_id=".$opsBooking." AND request_type='room_cleaning'")->fetchColumn();
+            $task=$advanceTask;
             verifyHttp($task>0 && str_contains(request('guest_requests.php',$clean,$sid)['body'],'already exists'),'duplicate open task blocked');
             verifyHttp(!str_contains(request('guest_requests.php',null,$other)['body'],'CI clean room'),'guest cannot see another booking request');
             verifyHttp(str_contains(request($adminReq,null,$admin)['body'],'CI clean room'),'admin sees cleaning job');
@@ -413,6 +430,13 @@ try {
             verifyHttp(!str_contains(request($workPath,null,$houseSid)['body'],'CI private complaint'),'staff cannot see private complaint');
             verifyHttp((int)$pdo->query('SELECT COUNT(*) FROM gl_guest_request_events WHERE request_id='.$task)->fetchColumn()===4,'cleaning timeline includes four transitions');
             verifyHttp((float)$pdo->query('SELECT total_amount FROM hms_bookings WHERE id='.$opsBooking)->fetchColumn()===1000.0,'service requests do not change bill');
+            $pdo->prepare("UPDATE hms_bookings SET status='completed' WHERE id=?")->execute([$opsBooking]);
+            $pastPage=request($requestPage,null,$sid)['body'];
+            verifyHttp(str_contains($pastPage,'data-status="completed" data-can-request="0" selected'),'completed booking limits services');
+            verifyHttp(preg_match('/<option value="room_cleaning"[^>]*disabled/',$pastPage)===1 && preg_match('/<option value="complaint"(?![^>]*disabled)[^>]*>/',$pastPage)===1,'completed guest only has complaint option');
+            verifyHttp(str_contains(request('guest_requests.php',$clean,$sid)['body'],'not available for that reservation'),'completed reservation cannot submit service');
+            verifyHttp(request('guest_requests.php',$complaint,$sid)['status']===303,'completed reservation can submit complaint');
+
             @unlink(getenv('HOTEL_TEST_SESSION_DIR').'/sess_'.$houseSid);
         }finally{
             $pdo->prepare('DELETE FROM hms_audit WHERE booking_id=?')->execute([$opsBooking]);
