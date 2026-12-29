@@ -117,6 +117,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $_SESSION['auth_jwt'] = $jwt;
                     $_SESSION['user_id'] = (int) $verifiedUser['id'];
                     $_SESSION['role'] = (string) $verifiedUser['role'];
+                    if ($expectedRole==='admin') glAdminSessionBegin();
                     redirect(postLoginDestination($verifiedUser));
                 }
             } catch (Throwable $e) {

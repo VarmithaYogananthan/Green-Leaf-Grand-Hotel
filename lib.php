@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/property-profile.php';
+require_once __DIR__.'/greenleaf_admin_session.php';
 function cfg(string $key, mixed $default=''): mixed { global $cfg; return $cfg[$key] ?? $default; }
 function glStaffPortalEnabled(): bool { return cfg('staff_portal_enabled',false)===true; }
 function baseUrl(string $path=''): string { return rtrim((string)cfg('base_url'), '/').'/'.ltrim($path,'/'); }
@@ -50,6 +51,10 @@ function guest(): ?array {
         unset($_SESSION['user_id'],$_SESSION['role'],$_SESSION['auth_jwt']);
         return null;
     }
+    if (PHP_SAPI!=='cli' && defined('GL_ADMIN_SESSION') && GL_ADMIN_SESSION && !glAdminSessionValid($_SESSION,time())) {
+        glAdminSessionEnd();
+        return null;
+    }
     $q=$pdo->prepare('SELECT id,name,email,phone,role FROM hms_users WHERE id=?');
     $q->execute([$id]); $user=$q->fetch();
     $expectedRole=defined('GL_ADMIN_SESSION')&&GL_ADMIN_SESSION?'admin':'customer';
@@ -57,6 +62,7 @@ function guest(): ?array {
         unset($_SESSION['user_id'],$_SESSION['role'],$_SESSION['auth_jwt']);
         return null;
     }
+    if (PHP_SAPI!=='cli' && $expectedRole==='admin' && !defined('GL_ADMIN_PRESENCE_REQUEST')) glAdminSessionTouch(true);
     return $user;
 }
 function postLoginDestination(array $user): string {
@@ -89,9 +95,13 @@ function uiHeader(string $title, bool $adminAuth=false): void {
         return '<a href="'.h($href).'"'.($page===($match?:$href)?' aria-current="page"':'').'>'.h($label).'</a>';
     };
     if ($isAdmin || $user) header('Cache-Control: no-store, private');
+    $adminSessionScript=$isAdmin&&$user&&($user['role']??'')==='admin'
+        ?'<script defer src="assets/admin-session.js?v=1" data-csrf="'.h(csrf()).'" data-idle="'.GL_ADMIN_IDLE_SECONDS.'" data-presence="'.GL_ADMIN_PRESENCE_SECONDS.'"></script>'
+        :'';
+
     echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
         .($isAdmin?'<meta name="robots" content="noindex,nofollow">':'')
-        .'<meta name="theme-color" content="#440101"><title>'.h($title).' | '.$name.'</title><link rel="stylesheet" href="assets/hotel.css?v=4"><link rel="stylesheet" href="assets/product.css?v=1"></head><body class="gl-portal-'.($isAdmin?'admin':'guest').'">'
+        .'<meta name="theme-color" content="#440101"><title>'.h($title).' | '.$name.'</title><link rel="icon" type="image/png" href="image/GreenLeafGrandlogo.png?v=2"><link rel="apple-touch-icon" href="image/GreenLeafGrandlogo.png"><link rel="stylesheet" href="assets/hotel.css?v=4"><link rel="stylesheet" href="assets/product.css?v=2">'.$adminSessionScript.'</head><body class="gl-portal-'.($isAdmin?'admin':'guest').'">'
         .'<a class="gl-skip" href="#main-content">Skip to content</a><header class="top"><a class="brand" href="'.($isAdmin?($user?'admin_dashboard.php':'admin_login.php'):'index.php').'"><img src="image/GreenLeafGrandlogo.png" alt=""><span>'.$name.'<small>'.($isAdmin?'Administration':'Hotel &amp; stays').'</small></span></a>';
     if ($isAdmin) {
         echo '<nav aria-label="Administrator navigation">'.($user?$nav('admin_dashboard.php','Admin dashboard').'<form method="post" action="admin_logout.php">'.csrfInput().'<button class="link" type="submit">Logout</button></form>':'<span class="gl-portal-label">Secure administration</span>').'</nav>';
@@ -235,13 +245,16 @@ function paidAmount(int $bookingId): float { global $pdo; $q=$pdo->prepare("SELE
 function refundAmount(int $bookingId): float { global $pdo; $q=$pdo->prepare("SELECT COALESCE(SUM(r.amount),0) FROM hms_refunds r JOIN hms_payments p ON p.id=r.payment_id WHERE p.booking_id=? AND r.status='refunded'");$q->execute([$bookingId]);return round((float)$q->fetchColumn(),2); }
 function booking(int $id): ?array {global $pdo; $q=$pdo->prepare('SELECT b.*,r.room_number,r.room_name FROM hms_bookings b JOIN hms_rooms r ON r.id=b.room_id WHERE b.id=?');$q->execute([$id]);return $q->fetch()?:null;}
 function viewBooking(int $id): array { $b=booking($id); if (!$b) errorPage('Not found','Booking does not exist.',404);$u=requireGuest();if ($u['role']!=='admin' && (int)$b['user_id']!==(int)$u['id']) errorPage('Forbidden','Not your booking.',403);return $b; }
-function expireDueHolds(int $limit=100): int {
-    global $pdo; $ids=$pdo->query("SELECT id FROM hms_bookings WHERE status='held' AND hold_expires_at <= UTC_TIMESTAMP() ORDER BY id LIMIT ".max(1,min(1000,$limit)))->fetchAll(PDO::FETCH_COLUMN);
+function expireDueHolds(int $limit=100,?int $bookingId=null): int {
+    global $pdo;
+    $q=$pdo->prepare("SELECT id FROM hms_bookings WHERE status='held' AND (hold_expires_at IS NULL OR hold_expires_at <= UTC_TIMESTAMP())".($bookingId!==null?' AND id=?':'')." ORDER BY id LIMIT ".max(1,min(1000,$limit)));
+    $q->execute($bookingId!==null?[$bookingId]:[]);
+    $ids=$q->fetchAll(PDO::FETCH_COLUMN);
     $count=0;
     foreach ($ids as $id) {
         $pdo->beginTransaction();
         try {
-            $q=$pdo->prepare('SELECT id,status,hold_expires_at,(hold_expires_at <= UTC_TIMESTAMP()) AS is_expired FROM hms_bookings WHERE id=? FOR UPDATE');$q->execute([(int)$id]);$b=$q->fetch();
+            $q=$pdo->prepare('SELECT id,status,hold_expires_at,(hold_expires_at IS NULL OR hold_expires_at <= UTC_TIMESTAMP()) AS is_expired FROM hms_bookings WHERE id=? FOR UPDATE');$q->execute([(int)$id]);$b=$q->fetch();
             if ($b && $b['status']==='held' && (bool)$b['is_expired']) {
                 $pdo->prepare("UPDATE hms_bookings SET status='expired' WHERE id=?")->execute([(int)$id]);$count++;
             }

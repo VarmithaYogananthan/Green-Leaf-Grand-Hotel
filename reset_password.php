@@ -358,16 +358,14 @@ uiHeader('Reset password', $staffReset);
         </div>
 
 
-        <p class="small">
-
-            8-72 characters.
-
-            Uppercase + Lowercase +
-            Number + Special Symbol.
-
-            No spaces.
-
-        </p>
+        <ul class="gl-reset-rules small" id="glResetRules" aria-live="polite">
+            <li data-rule="length">8–72 characters</li>
+            <li data-rule="upper">Uppercase letter</li>
+            <li data-rule="lower">Lowercase letter</li>
+            <li data-rule="number">Number</li>
+            <li data-rule="symbol">Special symbol</li>
+            <li data-rule="allowed">No spaces or unsupported characters</li>
+        </ul>
 
 
         <!-- CONFIRM PASSWORD -->
@@ -385,6 +383,8 @@ uiHeader('Reset password', $staffReset);
         </div>
 
 
+        <p class="gl-password-ready" id="glResetMatch" aria-live="polite"></p>
+        <script src="assets/password-reset-rules.js?v=1" defer></script>
         <!-- SUBMIT -->
 
         <button type="submit" style="margin-top:14px">

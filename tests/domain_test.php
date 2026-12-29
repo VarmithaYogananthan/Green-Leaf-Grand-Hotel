@@ -57,3 +57,14 @@ check(glNextStay('2027-01-01','2027-01-03',[
 ])==='2027-01-06','next availability skips a gap too short for the requested stay');
 check(glNextStay('2027-01-03','2027-01-04',[['check_in'=>'2027-01-01','check_out'=>'2027-01-03']])==='2027-01-03','checkout day is available for new night');
 echo "Guest next-availability tests passed\n";
+
+require_once dirname(__DIR__).'/greenleaf_admin_session.php';
+$now=1700000000;
+check(glAdminSessionValid(['gl_admin_activity'=>$now-299,'gl_admin_presence'=>$now-89],$now),'admin lease active');
+check(!glAdminSessionValid(['gl_admin_activity'=>$now-300,'gl_admin_presence'=>$now],$now),'idle expiry');
+check(!glAdminSessionValid(['gl_admin_activity'=>$now,'gl_admin_presence'=>$now-90],$now),'presence expiry');
+check(!glAdminSessionValid([], $now),'legacy session must reauthenticate');
+require_once dirname(__DIR__).'/greenleaf_growth.php';
+$periods=glGrowthPeriods(new DateTimeImmutable('2027-01-02',new DateTimeZone('Asia/Colombo')));
+check(count($periods)===6&&$periods[0]['start']->format('Y-m-d')==='2026-08-01'&&$periods[5]['end']->format('Y-m-d')==='2027-01-03','growth dates cross year and stop at today');
+echo "Admin session and growth period tests passed\n";

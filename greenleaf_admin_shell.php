@@ -7,6 +7,7 @@ $glIsManager = $admin['role']==='manager';
 $glDashLink = $glIsDashboard ? '' : ($glIsManager?'manager_dashboard.php':'admin_dashboard.php');
 $glNav = [
     'gl-dashboard' => ['Overview', $glDashLink.'#gl-dashboard'],
+    'gl-growth' => ['Hotel growth', $glDashLink.'#gl-growth'],
     'gl-calendar' => ['Reservation calendar', $glDashLink.'#gl-calendar'],
     'gl-frontdesk' => ['Front desk', $glDashLink.'#gl-frontdesk'],
     'gl-rooms' => ['Rooms', $glDashLink.'#gl-rooms'],
@@ -37,14 +38,14 @@ if($glIsManager){
     $glNav['maintenance'][1]='manager_operations.php?view=requests&type=maintenance';
 }
 $glNavGroups = [
-    'Property' => ['gl-dashboard','gl-calendar','gl-frontdesk','gl-bookings','gl-reception','gl-rooms'],
+    'Property' => ['gl-dashboard','gl-growth','gl-calendar','gl-frontdesk','gl-bookings','gl-reception','gl-rooms'],
     'Hotel operations' => ['housekeeping','maintenance','guest-requests','gl-activities'],
     'Team' => ['staff-details','shifts','leave-requests','gl-payroll'],
     'Finance' => ['payment-records','gl-rates','gl-refunds','gl-reconciliation','gl-chargebacks'],
     'System' => ['gl-notifications','search'],
 ];
 ?>
-<link rel="stylesheet" href="greenleaf_admin_pro.css?v=3">
+<link rel="stylesheet" href="greenleaf_admin_pro.css?v=4">
 <div class="gl-admin-layout">
 <button type="button" id="gl-nav-toggle" class="gl-nav-toggle" aria-expanded="false" aria-controls="gl-admin-nav">☰ <?=$glIsManager?'Manager':'Admin'?> menu</button>
 <aside class="gl-admin-nav" id="gl-admin-nav" aria-label="<?=$glIsManager?'Manager':'Admin'?> navigation">

@@ -85,3 +85,20 @@ body{font-family:Inter,system-ui,'Segoe UI',sans-serif;background:var(--cream)}
 @media(max-width:700px){.top{align-items:flex-start;gap:10px;padding:12px 15px}.top nav{width:100%;gap:12px;flex-wrap:wrap}.top .brand{font-size:21px}.top .brand img{width:38px;height:38px}.gl-home-hero{min-height:430px;border-radius:15px;padding:28px;background-position:60% center}.gl-hero-copy{padding-bottom:42px}.gl-hero-caption{display:none}.gl-availability-bar{margin:-26px 10px 0;padding:16px}.gl-availability-bar form{grid-template-columns:1fr 1fr}.gl-availability-bar form button{grid-column:1/-1}.gl-home-cards,.gl-stay-story{grid-template-columns:1fr}.gl-home-section{padding-top:42px}.gl-stay-story{margin-top:30px}.gl-stay-story>img{height:240px;min-height:0}.gl-stay-story>div{padding:24px}.gl-journey-grid{grid-template-columns:1fr 1fr;gap:12px}.gl-journey-grid article{padding:14px}.gl-reservation-card{grid-template-columns:1fr;padding:16px;gap:12px}.gl-reservation-action{grid-column:auto}.gl-guest-heading h1{font-size:36px}}
 @media(max-width:360px){.gl-availability-bar form{grid-template-columns:1fr}.gl-journey-grid{grid-template-columns:1fr}.gl-reservation-card dl{grid-template-columns:1fr 1fr}.gl-hero-copy h1{font-size:42px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+
+/* Green Leaf Grand: maroon core, forest-green accents and warm gold. */
+:root{--leaf:#21633e;--leaf-soft:#e9f4ec}
+.top .brand small{color:var(--leaf)}
+.gl-portal-guest .gl-text-link:hover,.gl-portal-guest .top nav a[aria-current=page]{color:var(--leaf)}
+.gl-portal-guest .gl-hero-actions .gl-gold-btn{background:#e9cf99}
+.gl-password-ready{font-size:13px;color:#70665b;margin:5px 0 12px}
+.gl-password-ready.ready{color:var(--leaf);font-weight:650}
+.gl-admin-locked body{visibility:hidden!important}
+.gl-admin-locked::before{content:'Verifying administrator session…';display:grid;place-items:center;position:fixed;inset:0;background:#f7f4ee;color:#491317;font:600 16px system-ui;z-index:2147483647}
+.gl-hold-notice{padding:13px 17px;border:1px solid #ead6a2;background:#fff6db;border-radius:10px;color:#65491c;margin:12px 0;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.gl-hold-notice strong{font-variant-numeric:tabular-nums}
+.gl-hold-notice[data-expired]{background:#f9eceb;border-color:#ead1cc;color:#8a2828}
+
+.gl-reset-rules{list-style:none;padding:0;display:grid;gap:4px;margin:10px 0 18px}
+.gl-reset-rules li::before{content:'○';margin-right:8px;color:#746b61}
+.gl-reset-rules li.valid{color:var(--leaf)}.gl-reset-rules li.valid::before{content:'✓';color:var(--leaf);font-weight:bold}
