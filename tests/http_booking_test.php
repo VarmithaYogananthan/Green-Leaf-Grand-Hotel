@@ -45,7 +45,10 @@ verifyHttp(!str_contains($home['body'],'name="check_in"') && !str_contains($home
 $contact=request('contact.php');
 verifyHttp($contact['status']===200 && !str_contains($contact['body'],'greenleafgrand@gmail.com') && !str_contains($contact['body'],'tel:+94771234567'),'default property does not publish invented contacts');
 verifyHttp(str_contains(request('login.php')['body'],'Staff / Manager'),'customer login has shared staff tab');
-verifyHttp(str_contains(request('login.php?portal=staff')['body'],'name="staff_code"'),'shared staff form');
+$staffAuthPage=request('login.php?portal=staff');
+verifyHttp($staffAuthPage['status']===200 && str_contains($staffAuthPage['body'],'name="staff_code"') && str_contains($staffAuthPage['body'],'action="login.php?portal=staff"'),'shared staff form');
+verifyHttp(str_contains($staffAuthPage['body'],'gl-staff-auth-shell') && str_contains($staffAuthPage['body'],'data-staff-password-toggle') && str_contains($staffAuthPage['body'],'assets/staff-auth.js') && str_contains($staffAuthPage['body'],'href="staff_register.php"'),'premium staff sign-in retains password visibility and registration');
+verifyHttp(!str_contains($staffAuthPage['body'],'action="admin_login.php"'),'staff sign-in does not expose administrator login');
 $staffPage = request('admin_login.php');
 verifyHttp($staffPage['status'] === 200 && str_contains($staffPage['body'], 'action="admin_login.php"') && !str_contains($staffPage['body'], 'Guest Login') && !str_contains($staffPage['body'], 'signup.php'), 'Separate administrator form');
 verifyHttp(request('login.php?portal=admin')['status']===200 && !str_contains(request('login.php?portal=admin')['body'],'Administrator Login'),'public login cannot switch to admin portal');
@@ -182,6 +185,7 @@ try {
     $appPassword='Staff-Application-123!';
     $apply=request('staff_register.php');
     verifyHttp($apply['status']===200 && str_contains($apply['body'],'Apply for staff access') && str_contains(request('signup.php')['body'],'Staff registration'),'customer/staff registration choice');
+    verifyHttp(str_contains($apply['body'],'gl-staff-application-grid') && str_contains($apply['body'],'staffPasswordRules') && str_contains($apply['body'],'Administrator approval required') && str_contains($apply['body'],'action="staff_register.php"'),'premium staff application preserves validation and approval');
     verifyHttp(preg_match('/greenleaf_hms=([^;]+)/',$apply['cookie'],$appSessionMatch)===1,'application session');
     $appSid=$appSessionMatch[1];$appCsrf=pageCsrf($apply);$GLOBALS['testSessionCookies'][$appSid]='greenleaf_hms';
     $applicationId=0;$approvedStaffId=0;
