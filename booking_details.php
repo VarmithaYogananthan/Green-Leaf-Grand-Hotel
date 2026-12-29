@@ -5,8 +5,10 @@ require_once __DIR__.'/stay-guide.php';
 require_once __DIR__.'/parking-bays.php';
 if(defined('GL_ADMIN_SESSION')&&GL_ADMIN_SESSION)requireAdmin();else requireCustomer();
 $b=viewBooking((int)($_GET['id']??0));$id=(int)$b['id'];
+if(glBookingStatus($b)===null)glBookingReviewPage($b);
 expireDueHolds(1,$id);
 $b=viewBooking($id);$u=guest();
+if(glBookingStatus($b)===null)glBookingReviewPage($b);
 $cancelled=in_array($b['status'],['cancelled','expired'],true);
 $demo=demoLedger($id);
 $paid=paidAmount($id);$netPaid=netPaidAmount($id);$refunded=refundAmount($id);$pending=pendingRefundAmount($id);
@@ -41,7 +43,7 @@ if (in_array($b['status'],['held','confirmed','checked_in','checkout_pending','c
     <h1>Reservation <?=h($b['reference'])?></h1><p><span class="tag"><?=h(strtoupper(str_replace('_',' ',$b['status'])))?></span></p>
     <?php endif; ?>
     <div class="fields">
-        <p><strong>Room</strong><br><?=h($b['room_name'])?> (<?=h($b['room_number'])?>)</p>
+        <p><strong>Room</strong><br><?=h($b['room_name'])?> (<?=h((string)$b['room_number'])?>)</p>
         <p><strong>Guest</strong><br><?=h($b['guest_name'])?> · <?=(int)$b['guests']?> guest(s)</p>
         <p><strong>Receipt email</strong><br><?=h($b['guest_email'])?></p>
         <p><strong>Mobile</strong><br><?=h($b['guest_phone'])?></p>

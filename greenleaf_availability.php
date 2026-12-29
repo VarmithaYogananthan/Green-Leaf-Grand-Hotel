@@ -11,7 +11,7 @@ function glStayDates(array $input,bool $defaults=true): array {
 function glStayQuery(string $start,string $end): string {return '&'.http_build_query(['check_in'=>$start,'check_out'=>$end]);}
 function glBookedRooms(PDO $pdo,string $start,string $end): array {
     validateDates($start,$end);
-    $q=$pdo->prepare("SELECT DISTINCT room_id FROM hms_bookings WHERE check_in < ? AND check_out > ? AND (status IN ('confirmed','checked_in','checkout_pending','completed') OR (status='held' AND hold_expires_at>UTC_TIMESTAMP()))");
+    $q=$pdo->prepare("SELECT DISTINCT room_id FROM hms_bookings WHERE check_in < ? AND check_out > ? AND ".glBlockingBookingSql());
     $q->execute([$end,$start]);return array_fill_keys(array_map('intval',$q->fetchAll(PDO::FETCH_COLUMN)),true);
 }
 function glOwnHold(PDO $pdo,int $uid,int $roomId,string $start,string $end): int {
@@ -37,7 +37,7 @@ function glNextStay(string $start,string $end,array $blocks): string {
 }
 function glAvailabilityBlocks(PDO $pdo,string $start,?int $roomId=null): array {
     $sql="SELECT room_id,check_in,check_out FROM hms_bookings WHERE check_out>?
-      AND (status IN ('confirmed','checked_in','checkout_pending','completed') OR (status='held' AND hold_expires_at>UTC_TIMESTAMP()))";
+      AND ".glBlockingBookingSql();
     $q=$pdo->prepare($sql.($roomId===null?'':' AND room_id=?').' ORDER BY room_id,check_in,check_out');
     $q->execute($roomId===null?[$start]:[$start,$roomId]);$blocks=[];
     foreach($q->fetchAll() as $row)$blocks[(int)$row['room_id']][]=$row;

@@ -224,6 +224,13 @@ function paymentDisposition(
 }
 
 
+/** Never infer permission to collect payment from an unknown or empty reservation status. */
+function glBookingStatus(array $booking): ?string {
+    $status=$booking['status']??null;
+    return is_string($status) && in_array($status,['held','confirmed','checked_in','checkout_pending','completed','cancelled','expired'],true)
+        ? $status : null;
+}
+
 /** Only reservations that have never been occupied may be cancelled. */
 function canCancelBooking(array $booking): bool {
     return in_array($booking['status'] ?? '', ['held','confirmed'], true)

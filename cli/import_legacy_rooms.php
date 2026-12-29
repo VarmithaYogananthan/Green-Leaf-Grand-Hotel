@@ -5,7 +5,7 @@ require dirname(__DIR__).'/config.php';
 $tables=$pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
 $source=in_array('rooms',$tables,true)?'rooms':(in_array('room',$tables,true)?'room':null);
 if(!$source){fwrite(STDERR,"No legacy rooms or room table exists. Add rooms using admin dashboard.\n");exit(1);}
-$cols=$pdo->query('SHOW COLUMNS FROM `'.$source.'`')->fetchAll(PDO::FETCH_COLUMN);
+$cols=array_map('strtolower',$pdo->query('SHOW COLUMNS FROM `'.$source.'`')->fetchAll(PDO::FETCH_COLUMN));
 function pick(array $columns,array $aliases): ?string {foreach($aliases as $a)if(in_array($a,$columns,true))return $a;return null;}
 $num=pick($cols,['room_number','room_no','roomno','room_num','room_id','roomid','id']);
 $name=pick($cols,['room_name','roomname','name','type']);

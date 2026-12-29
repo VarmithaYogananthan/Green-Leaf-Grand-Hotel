@@ -3,9 +3,11 @@ declare(strict_types=1);
 require __DIR__.'/config.php';
 $user=requireCustomer();
 $b=viewBooking((int)($_GET['id']??0));$id=(int)$b['id'];
+if(glBookingStatus($b)===null)glBookingReviewPage($b);
 // Expire this reservation first, even if many other overdue holds exist.
 expireDueHolds(1,$id);
 $b=viewBooking($id);
+if(glBookingStatus($b)===null)glBookingReviewPage($b);
 $held=canConfirmAtReception($b,time());
 $checkout=$b['status']==='checkout_pending';
 $ledger=demoLedger($id);
@@ -169,7 +171,7 @@ if ($demoEnabled):
 <section class="panel">
     <p><a href="booking_details.php?id=<?=(int)$b['id']?>">← Reservation</a></p>
     <h1>Choose payment method</h1>
-    <p><?=h($b['reference'])?> · Room <?=h($b['room_number'])?> · <?=h($b['room_name'])?></p>
+    <p><?=h($b['reference'])?> · Room <?=h((string)$b['room_number'])?> · <?=h($b['room_name'])?></p>
     <h2>Amount due: <?=money($due)?></h2>
     <?php if ($held):?><p>Room hold ends <?=h(hotelLocalTime($b['hold_expires_at']))?>.</p><?php endif;?>
     <div class="grid">
